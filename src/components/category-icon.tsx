@@ -18,11 +18,7 @@ import {
 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import type {
-  AccountType,
-  Category,
-  TransactionType,
-} from "@/lib/finance"
+import type { Category, TransactionType } from "@/lib/finance"
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   Food: UtensilsIcon,
@@ -38,7 +34,7 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   Other: CircleEllipsisIcon,
 }
 
-const ACCOUNT_ICONS: Record<AccountType, LucideIcon> = {
+const ACCOUNT_ICONS: Record<string, LucideIcon> = {
   checking: LandmarkIcon,
   savings: PiggyBankIcon,
   credit: CreditCardIcon,
@@ -77,7 +73,7 @@ export function AccountTypeIcon({
   type,
   className,
 }: {
-  type: AccountType
+  type: string
   className?: string
 }) {
   const Icon = ACCOUNT_ICONS[type] ?? LandmarkIcon

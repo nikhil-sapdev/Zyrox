@@ -49,7 +49,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import {
-  ACCOUNT_TYPE_LABELS,
   formatAmount,
   toDateKey,
   useFinance,
@@ -60,11 +59,14 @@ import { cn } from "@/lib/utils"
 export function Accounts() {
   const {
     accounts,
+    accountTypes,
     transactions,
     preferences,
     deleteAccount,
   } = useFinance()
-  const { currency, hideBalances } = preferences
+  const { currency, defaultCurrency, hideBalances } = preferences
+  const typeName = (typeId: string) =>
+    accountTypes.find((type) => type.id === typeId)?.name ?? "Account"
 
   const [accountDialogOpen, setAccountDialogOpen] = useState(false)
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
@@ -180,7 +182,9 @@ export function Accounts() {
                         {account.name}
                       </CardTitle>
                       <CardDescription className="truncate text-xs">
-                        {account.institution} · •••• {account.last4}
+                        {account.last4
+                          ? `Account · •••• ${account.last4}`
+                          : "Account number not set"}
                       </CardDescription>
                     </div>
                     <DropdownMenu>
@@ -226,7 +230,7 @@ export function Accounts() {
                       Current balance
                     </span>
                     <Badge variant="secondary">
-                      {ACCOUNT_TYPE_LABELS[account.type]}
+                      {typeName(account.type)}
                     </Badge>
                   </div>
                   <p
@@ -235,7 +239,7 @@ export function Accounts() {
                       account.balance < 0 && "text-destructive"
                     )}
                   >
-                    {formatAmount(account.balance, currency, {
+                    {formatAmount(account.balance, currency, { from: defaultCurrency,
                       hide: hideBalances,
                     })}
                   </p>

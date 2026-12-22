@@ -143,3 +143,49 @@
     color: var(--accent-foreground);
   }
 }
+
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+[data-sonner-toast].cn-toast {
+  position: relative;
+  overflow: hidden;
+  padding-right: 2.5rem;
+}
+
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-close-button] {
+  top: 50% !important;
+  right: 0.5rem !important;
+  left: auto !important;
+  transform: translateY(-50%) !important;
+  height: 24px;
+  width: 24px;
+}
+
+[data-sonner-toast].cn-toast::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--primary);
+  transform-origin: left;
+  animation: toast-progress var(--toast-duration, 4000ms) linear forwards;
+  pointer-events: none;
+}
+
+[data-sonner-toast].cn-toast:hover::after,
+[data-sonner-toast].cn-toast[data-expanded="true"]::after {
+  animation-play-state: paused;
+}
+
+[data-sonner-toast].cn-toast[data-type="loading"]::after {
+  display: none;
+}

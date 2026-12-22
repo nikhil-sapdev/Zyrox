@@ -22,7 +22,7 @@ export function Budget() {
     updateBudgetGroups,
   } = useFinance()
 
-  const { currency } = preferences
+  const { defaultCurrency } = preferences
 
   const handleTotalBlur = (event: FocusEvent<HTMLInputElement>) => {
     const value = Number(event.target.value)
@@ -72,7 +72,7 @@ export function Budget() {
         </CardHeader>
         <CardContent>
           <Field>
-            <FieldLabel htmlFor="monthly-budget">Monthly budget ({currency})</FieldLabel>
+            <FieldLabel htmlFor="monthly-budget">Monthly budget ({defaultCurrency})</FieldLabel>
             <Input
               id="monthly-budget"
               type="number"
@@ -109,7 +109,7 @@ export function Budget() {
               </div>
               <Field className="w-full sm:w-40">
                 <FieldLabel htmlFor={`group-budget-${index}`}>
-                  Limit ({currency})
+                  Limit ({defaultCurrency})
                 </FieldLabel>
                 <Input
                   id={`group-budget-${index}`}

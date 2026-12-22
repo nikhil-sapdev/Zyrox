@@ -28,8 +28,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  ACCOUNT_TYPES,
-  ACCOUNT_TYPE_ITEMS,
   useFinance,
   type Account,
   type AccountType,
@@ -37,6 +35,7 @@ import {
 
 interface FormErrors {
   name?: string
+  last4?: string
   balance?: string
 }
 
@@ -47,15 +46,21 @@ function AccountForm({
   account: Account | null
   onDone: () => void
 }) {
-  const { addAccount, updateAccount } = useFinance()
+  const { accountTypes, addAccount, updateAccount } = useFinance()
   const [name, setName] = useState(account?.name ?? "")
-  const [institution, setInstitution] = useState(account?.institution ?? "")
-  const [type, setType] = useState<AccountType>(account?.type ?? "checking")
+  const [last4, setLast4] = useState(account?.last4 ?? "")
+  const [type, setType] = useState<AccountType>(
+    account?.type ?? accountTypes[0]?.id ?? ""
+  )
   const [balance, setBalance] = useState(
     account ? String(account.balance) : ""
   )
   const [errors, setErrors] = useState<FormErrors>({})
   const isEditing = account !== null
+  const typeItems = accountTypes.map((item) => ({
+    value: item.id,
+    label: item.name,
+  }))
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -66,6 +71,9 @@ function AccountForm({
 
     if (!trimmedName) {
       nextErrors.name = "Give this account a name."
+    }
+    if (!/^\d{4}$/.test(last4)) {
+      nextErrors.last4 = "Enter the last 4 digits of the account number."
     }
     if (!balance.trim() || !Number.isFinite(parsedBalance)) {
       nextErrors.balance = "Enter a balance. Use 0 if it is empty."
@@ -78,9 +86,9 @@ function AccountForm({
 
     const input = {
       name: trimmedName,
-      institution,
       type,
       balance: Math.round(parsedBalance * 100) / 100,
+      last4,
     }
 
     if (account) {
@@ -123,30 +131,40 @@ function AccountForm({
           {errors.name && <FieldError>{errors.name}</FieldError>}
         </Field>
 
-        <Field>
-          <FieldLabel htmlFor="account-institution">Bank or provider</FieldLabel>
+        <Field data-invalid={Boolean(errors.last4)}>
+          <FieldLabel htmlFor="account-last4">
+            Account number (last 4 digits)
+          </FieldLabel>
           <Input
-            id="account-institution"
-            value={institution}
-            onChange={(event) => setInstitution(event.target.value)}
-            placeholder="e.g. Northbank"
+            id="account-last4"
+            value={last4}
+            onChange={(event) =>
+              setLast4(event.target.value.replace(/\D/g, "").slice(0, 4))
+            }
+            placeholder="e.g. 4821"
+            inputMode="numeric"
+            maxLength={4}
             autoComplete="off"
+            aria-invalid={errors.last4 ? true : undefined}
           />
-          <FieldDescription>Optional. Shown under the account name.</FieldDescription>
+          <FieldDescription>
+            Enter only the last 4 digits of the account number.
+          </FieldDescription>
+          {errors.last4 && <FieldError>{errors.last4}</FieldError>}
         </Field>
 
         <FieldGroup className="grid grid-cols-2 gap-4">
           <Field>
             <FieldLabel htmlFor="account-type">Type</FieldLabel>
             <Select
-              items={ACCOUNT_TYPE_ITEMS}
+              items={typeItems}
               value={type}
               onValueChange={(value) => {
                 if (
                   typeof value === "string" &&
-                  (ACCOUNT_TYPES as readonly string[]).includes(value)
+                  accountTypes.some((item) => item.id === value)
                 ) {
-                  setType(value as AccountType)
+                  setType(value)
                 }
               }}
             >
@@ -155,7 +173,7 @@ function AccountForm({
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  {ACCOUNT_TYPE_ITEMS.map((item) => (
+                  {typeItems.map((item) => (
                     <SelectItem key={item.value} value={item.value}>
                       {item.label}
                     </SelectItem>

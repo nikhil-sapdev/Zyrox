@@ -27,7 +27,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
+  accountLabel,
   formatAmount,
+  toDateKey,
   useFinance,
   type Category,
   type Transaction,
@@ -37,12 +39,15 @@ import {
 const TYPE_ITEMS = [
   { value: "expense", label: "Expense" },
   { value: "income", label: "Income" },
+  { value: "transfer", label: "Transfer" },
 ]
 
 interface FormErrors {
   name?: string
   amount?: string
   accountId?: string
+  toAccountId?: string
+  date?: string
 }
 
 export function TransactionForm({
@@ -70,11 +75,18 @@ export function TransactionForm({
   const [accountId, setAccountId] = useState(
     transaction?.accountId ?? accounts[0]?.id ?? ""
   )
+  const [toAccountId, setToAccountId] = useState(
+    transaction?.toAccountId ?? ""
+  )
+  const [date, setDate] = useState(
+    transaction?.date ?? toDateKey(new Date())
+  )
   const [errors, setErrors] = useState<FormErrors>({})
+  const isTransfer = type === "transfer"
 
   const accountItems = accounts.map((account) => ({
     value: account.id,
-    label: `${account.name} · ${account.last4}`,
+    label: accountLabel(account),
   }))
 
   const categoryItems = categories.map((value) => ({
@@ -96,7 +108,19 @@ export function TransactionForm({
       nextErrors.amount = "Enter an amount greater than zero."
     }
     if (!accounts.some((account) => account.id === accountId)) {
-      nextErrors.accountId = "Choose an account."
+      nextErrors.accountId = isTransfer
+        ? "Choose the account to take the money from."
+        : "Choose an account."
+    }
+    if (isTransfer) {
+      if (!accounts.some((account) => account.id === toAccountId)) {
+        nextErrors.toAccountId = "Choose the account to send the money to."
+      } else if (toAccountId === accountId) {
+        nextErrors.toAccountId = "Choose a different account."
+      }
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      nextErrors.date = "Choose a date."
     }
 
     setErrors(nextErrors)
@@ -111,6 +135,8 @@ export function TransactionForm({
       type,
       category,
       accountId,
+      toAccountId: isTransfer ? toAccountId : undefined,
+      date,
     }
 
     if (transaction) {
@@ -118,15 +144,17 @@ export function TransactionForm({
       toast.success("Transaction updated", {
         description: `${trimmedName} · ${formatAmount(
           cleanAmount,
-          preferences.currency
+          preferences.currency,
+          { from: preferences.defaultCurrency }
         )}`,
       })
     } else {
       addTransaction(input)
       toast.success("Transaction added", {
-        description: `${type === "income" ? "+" : "−"}${formatAmount(
+        description: `${type === "income" ? "+" : type === "expense" ? "−" : "→"}${formatAmount(
           cleanAmount,
-          preferences.currency
+          preferences.currency,
+          { from: preferences.defaultCurrency }
         )} · ${trimmedName}`,
       })
     }
@@ -149,7 +177,7 @@ export function TransactionForm({
             Add a regular payment
           </h2>
           <p className="text-sm text-muted-foreground">
-            Record a purchase or some money coming in. Your balances update
+            Record a purchase, income, or a transfer. Your balances update
             right away.
           </p>
         </div>
@@ -161,7 +189,7 @@ export function TransactionForm({
           <DialogDescription>
             {isEditing
               ? "Change the details. Your balances update right away."
-              : "Record a purchase or some money coming in. Your balances update right away."}
+              : "Record a purchase, income, or a transfer. Your balances update right away."}
           </DialogDescription>
         </DialogHeader>
       )}
@@ -202,7 +230,11 @@ export function TransactionForm({
             items={TYPE_ITEMS}
             value={type}
             onValueChange={(value) => {
-              if (value === "income" || value === "expense") {
+              if (
+                value === "income" ||
+                value === "expense" ||
+                value === "transfer"
+              ) {
                 setType(value)
               }
             }}
@@ -223,7 +255,9 @@ export function TransactionForm({
         </Field>
 
         <Field data-invalid={Boolean(errors.accountId)}>
-          <FieldLabel htmlFor="txn-account">Account</FieldLabel>
+          <FieldLabel htmlFor="txn-account">
+            {isTransfer ? "Account from" : "Account"}
+          </FieldLabel>
           <Select
             items={accountItems}
             value={accountId}
@@ -253,6 +287,41 @@ export function TransactionForm({
           {errors.accountId && <FieldError>{errors.accountId}</FieldError>}
         </Field>
 
+        {isTransfer && (
+          <Field data-invalid={Boolean(errors.toAccountId)}>
+            <FieldLabel htmlFor="txn-to-account">Account to</FieldLabel>
+            <Select
+              items={accountItems}
+              value={toAccountId}
+              onValueChange={(value) => {
+                if (typeof value === "string") {
+                  setToAccountId(value)
+                }
+              }}
+            >
+              <SelectTrigger
+                id="txn-to-account"
+                className="w-full"
+                aria-invalid={errors.toAccountId ? true : undefined}
+              >
+                <SelectValue placeholder="Choose account" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {accountItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            {errors.toAccountId && (
+              <FieldError>{errors.toAccountId}</FieldError>
+            )}
+          </Field>
+        )}
+
         <Field>
           <FieldLabel htmlFor="txn-category">Category</FieldLabel>
           <Select
@@ -277,6 +346,18 @@ export function TransactionForm({
               </SelectGroup>
             </SelectContent>
           </Select>
+        </Field>
+
+        <Field data-invalid={Boolean(errors.date)}>
+          <FieldLabel htmlFor="txn-date">Date</FieldLabel>
+          <Input
+            id="txn-date"
+            type="date"
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            aria-invalid={errors.date ? true : undefined}
+          />
+          {errors.date && <FieldError>{errors.date}</FieldError>}
         </Field>
       </FieldGroup>
 

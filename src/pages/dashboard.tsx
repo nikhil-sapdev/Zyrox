@@ -43,6 +43,7 @@ import {
   toDateKey,
   useFinance,
 } from "@/lib/finance"
+import { cn } from "@/lib/utils"
 const chartConfig = {
   spending: { label: "Spent", color: "var(--chart-1)" },
   today: { label: "Today", color: "var(--chart-2)" },
@@ -94,7 +95,7 @@ export function Dashboard({
     budgetGroups,
     recordRecurringPayment,
   } = useFinance()
-  const { currency, hideBalances, weeklySummary } = preferences
+  const { currency, defaultCurrency, hideBalances, weeklySummary } = preferences
 
   const now = new Date()
   const todayKey = toDateKey(now)
@@ -174,7 +175,7 @@ export function Dashboard({
     .slice(0, 5)
 
   const upcomingPayments = getUpcomingOccurrences(
-    recurringPayments,
+    recurringPayments.filter((payment) => payment.kind !== "income"),
     monthPrefix,
     todayKey
   )
@@ -186,7 +187,7 @@ export function Dashboard({
   const handleRecordRecurring = (paymentId: string, name: string, amount: number) => {
     recordRecurringPayment(paymentId)
     toast.success("Payment recorded", {
-      description: `${name} · ${formatAmount(amount, currency, { hide: hideBalances })}`,
+      description: `${name} · ${formatAmount(amount, currency, { from: defaultCurrency, hide: hideBalances })}`,
     })
   }
 
@@ -229,12 +230,12 @@ export function Dashboard({
           <AlertDescription>
             You spent{" "}
             <span className="font-medium text-foreground">
-              {formatAmount(weeklyTotal, currency, { hide: hideBalances })}
+              {formatAmount(weeklyTotal, currency, { from: defaultCurrency, hide: hideBalances })}
             </span>{" "}
             across {weeklyCount} {weeklyCount === 1 ? "purchase" : "purchases"}{" "}
             in the last 7 days.
             {weeklyTotal > 0 &&
-              ` Biggest day: ${topDay.fullDay} (${formatAmount(topDay.spent, currency, { hide: hideBalances })}).`}
+              ` Biggest day: ${topDay.fullDay} (${formatAmount(topDay.spent, currency, { from: defaultCurrency, hide: hideBalances })}).`}
           </AlertDescription>
         </Alert>
       )}
@@ -271,14 +272,23 @@ export function Dashboard({
 
           <CardContent className="relative flex flex-col gap-6">
             <div className="flex flex-col gap-2">
-              <p className="font-heading text-[3.4rem] leading-[0.95] font-semibold tracking-tight tabular-nums sm:text-6xl">
-                {formatAmount(netWorth, currency, { hide: hideBalances })}
+              <p
+                className={cn(
+                  "font-heading text-[3.4rem] leading-[0.95] font-semibold tracking-tight tabular-nums sm:text-6xl",
+                  netWorth < 0
+                    ? "text-red-400 dark:text-red-600"
+                    : netWorth > 0
+                      ? "text-emerald-400 dark:text-emerald-600"
+                      : ""
+                )}
+              >
+                {formatAmount(netWorth, currency, { from: defaultCurrency, hide: hideBalances })}
               </p>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                 <span className="text-primary-foreground/70">Net this month</span>
                 <span className="inline-flex items-center gap-1 font-medium text-primary-foreground">
                   <TrendingUpIcon className="size-4" aria-hidden="true" />
-                  {formatSigned(monthNet, currency, { hide: hideBalances })}
+                  {formatSigned(monthNet, currency, { from: defaultCurrency, hide: hideBalances })}
                 </span>
                 {monthIncome > 0 && (
                   <span className="text-primary-foreground/70">
@@ -326,8 +336,8 @@ export function Dashboard({
               </div>
             </CardHeader>
             <CardContent className="flex flex-col gap-1">
-              <p className="font-heading text-4xl leading-none font-semibold tracking-tight tabular-nums">
-                {formatAmount(monthIncome, currency, { hide: hideBalances })}
+              <p className="font-heading text-4xl leading-none font-semibold tracking-tight text-emerald-600 tabular-nums dark:text-emerald-400">
+                {formatAmount(monthIncome, currency, { from: defaultCurrency, hide: hideBalances })}
               </p>
               <p className="text-xs text-muted-foreground">
                 {incomeCount} {incomeCount === 1 ? "payment" : "payments"}{" "}
@@ -355,14 +365,14 @@ export function Dashboard({
             <CardContent className="flex flex-col gap-2">
               <div className="flex flex-col gap-1">
                 <p className="font-heading text-4xl leading-none font-semibold tracking-tight tabular-nums">
-                  {formatAmount(monthSpending, currency, {
+                  {formatAmount(monthSpending, currency, { from: defaultCurrency,
                     hide: hideBalances,
                   })}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {budgetRemaining >= 0
-                    ? `${formatAmount(budgetRemaining, currency, { hide: hideBalances })} left in your budget`
-                    : `${formatAmount(Math.abs(budgetRemaining), currency, { hide: hideBalances })} over budget`}
+                    ? `${formatAmount(budgetRemaining, currency, { from: defaultCurrency, hide: hideBalances })} left in your budget`
+                    : `${formatAmount(Math.abs(budgetRemaining), currency, { from: defaultCurrency, hide: hideBalances })} over budget`}
                 </p>
               </div>
               <Progress
@@ -384,7 +394,7 @@ export function Dashboard({
               </div>
               <div className="shrink-0 text-right">
                 <p className="font-heading text-3xl leading-none font-semibold tracking-tight tabular-nums">
-                  {formatAmount(weeklyTotal, currency, { hide: hideBalances })}
+                  {formatAmount(weeklyTotal, currency, { from: defaultCurrency, hide: hideBalances })}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {weeklyData[0]?.rangeLabel} – {weeklyData[6]?.rangeLabel}
@@ -420,7 +430,7 @@ export function Dashboard({
                         <div className="flex w-full items-center justify-between gap-4">
                           <span className="text-muted-foreground">Spent</span>
                           <span className="font-mono font-medium text-foreground tabular-nums">
-                            {formatAmount(Number(value), currency, {
+                            {formatAmount(Number(value), currency, { from: defaultCurrency,
                               hide: hideBalances,
                             })}
                           </span>
@@ -464,14 +474,14 @@ export function Dashboard({
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="font-heading text-3xl leading-none font-semibold tracking-tight tabular-nums">
-                  {formatAmount(Math.abs(budgetRemaining), currency, {
+                  {formatAmount(Math.abs(budgetRemaining), currency, { from: defaultCurrency,
                     hide: hideBalances,
                     decimals: 0,
                   })}
                 </span>
                 <span className="text-sm text-muted-foreground">
                   {budgetRemaining >= 0 ? "left" : "over"} of{" "}
-                  {formatAmount(monthlyBudget, currency, { decimals: 0 })}
+                  {formatAmount(monthlyBudget, currency, { from: defaultCurrency, decimals: 0 })}
                 </span>
               </div>
               <Progress
@@ -501,12 +511,12 @@ export function Dashboard({
                         </span>
                       </span>
                       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                        {formatAmount(group.spent, currency, {
+                        {formatAmount(group.spent, currency, { from: defaultCurrency,
                           hide: hideBalances,
                           decimals: 0,
                         })}{" "}
                         <span className="text-muted-foreground/60">/</span>{" "}
-                        {formatAmount(group.budget, currency, {
+                        {formatAmount(group.budget, currency, { from: defaultCurrency,
                           decimals: 0,
                         })}
                       </span>
@@ -560,7 +570,7 @@ export function Dashboard({
                     Total due
                   </span>
                   <span className="font-heading text-2xl leading-none font-semibold tracking-tight tabular-nums">
-                    {formatAmount(upcomingTotal, currency, {
+                    {formatAmount(upcomingTotal, currency, { from: defaultCurrency,
                       hide: hideBalances,
                     })}
                   </span>
@@ -607,7 +617,7 @@ export function Dashboard({
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-1">
                           <span className="text-sm font-semibold tabular-nums">
-                            {formatAmount(item.payment.amount, currency, {
+                            {formatAmount(item.payment.amount, currency, { from: defaultCurrency,
                               hide: hideBalances,
                             })}
                           </span>
@@ -675,7 +685,13 @@ export function Dashboard({
                     key={transaction.id}
                     transaction={transaction}
                     accountName={accountNames.get(transaction.accountId)}
+                    toAccountName={
+                      transaction.toAccountId
+                        ? accountNames.get(transaction.toAccountId)
+                        : undefined
+                    }
                     currency={currency}
+                    defaultCurrency={defaultCurrency}
                     hideAmounts={hideBalances}
                   />
                 ))}

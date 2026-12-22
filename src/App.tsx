@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import {
   ChartColumnIcon,
   DownloadIcon,
+  LandmarkIcon,
   LayoutDashboardIcon,
   MenuIcon,
   MoonIcon,
@@ -43,6 +44,7 @@ import { useMediaQuery, usePwaInstall } from "@/hooks/use-pwa"
 import { FinanceProvider, useFinance } from "@/lib/finance"
 import { cn } from "@/lib/utils"
 import { Accounts } from "@/pages/accounts"
+import { AccountTypes } from "@/pages/account-types"
 import { Budget } from "@/pages/budget"
 import { Categories } from "@/pages/categories"
 import { Dashboard } from "@/pages/dashboard"
@@ -58,6 +60,7 @@ type Page =
   | "reports"
   | "record"
   | "customize"
+  | "account-types"
   | "budget"
   | "settings"
   | "profile"
@@ -241,6 +244,13 @@ function AppContent() {
           onSelect: () => goTo("customize"),
         },
         {
+          key: "account-types",
+          label: "Account Types",
+          icon: LandmarkIcon,
+          active: page === "account-types",
+          onSelect: () => goTo("account-types"),
+        },
+        {
           key: "budget",
           label: "Budget limits",
           icon: WalletCardsIcon,
@@ -257,6 +267,7 @@ function AppContent() {
     reports: "Overview",
     record: "Record Expenses",
     customize: "Customize",
+    "account-types": "Account Types",
     budget: "Budget limits",
     settings: "Settings",
     profile: "Profile",
@@ -458,6 +469,7 @@ function AppContent() {
             <RecordExpenses tab={recordTab} onTabChange={handleTabChange} />
           )}
           {page === "customize" && <Categories />}
+          {page === "account-types" && <AccountTypes />}
           {page === "budget" && <Budget />}
           {page === "settings" && <Settings />}
           {page === "profile" && <Profile onSignIn={() => goTo("sign-in")} />}
@@ -497,7 +509,7 @@ function AppContent() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <Toaster position="top-center" />
+      <Toaster position="bottom-center" />
     </>
   )
 }

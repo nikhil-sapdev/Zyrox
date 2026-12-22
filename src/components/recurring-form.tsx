@@ -23,12 +23,15 @@ import {
   FREQUENCY_LABELS,
   RECURRING_KINDS,
   RECURRING_KIND_ITEMS,
+  accountLabel,
   formatAmount,
+  lastDateFromRemaining,
   toDateKey,
   useFinance,
   type Category,
   type RecurringFrequency,
   type RecurringKind,
+  type RecurringPayment,
 } from "@/lib/finance"
 
 interface FormErrors {
@@ -37,29 +40,80 @@ interface FormErrors {
   accountId?: string
   targetAccountId?: string
   nextDate?: string
+  endDate?: string
+  remaining?: string
 }
 
-export function RecurringPaymentForm() {
-  const { accounts, categories, addRecurringPayment, preferences } =
-    useFinance()
-  const [name, setName] = useState("")
-  const [amount, setAmount] = useState("")
-  const [category, setCategory] = useState<Category>(
-    categories.includes("Home") ? "Home" : (categories[0] ?? "Home")
+type EndMode = "none" | "date" | "remaining"
+
+const NO_ACCOUNT_VALUE = "__no_account__"
+const NO_ACCOUNT_ITEM = { value: NO_ACCOUNT_VALUE, label: "No account" }
+
+const END_MODE_ITEMS = [
+  { value: "none", label: "No end date" },
+  { value: "date", label: "Enter last date" },
+  { value: "remaining", label: "Enter remaining number" },
+]
+
+export function RecurringPaymentForm({
+  payment = null,
+  onDone,
+}: {
+  payment?: RecurringPayment | null
+  onDone?: () => void
+}) {
+  const {
+    accounts,
+    categories,
+    addRecurringPayment,
+    updateRecurringPayment,
+    preferences,
+  } = useFinance()
+  const isEditing = payment !== null
+  const [name, setName] = useState(payment?.name ?? "")
+  const [amount, setAmount] = useState(
+    payment ? String(payment.amount) : ""
   )
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "")
-  const [kind, setKind] = useState<RecurringKind>("regular")
-  const [targetAccountId, setTargetAccountId] = useState("")
-  const [frequency, setFrequency] =
-    useState<RecurringFrequency>("monthly")
-  const [nextDate, setNextDate] = useState(() => toDateKey(new Date()))
+  const [category, setCategory] = useState<Category>(
+    payment?.category ??
+      (categories.includes("Home") ? "Home" : (categories[0] ?? "Home"))
+  )
+  const [accountId, setAccountId] = useState(
+    payment?.accountId ?? accounts[0]?.id ?? ""
+  )
+  const [kind, setKind] = useState<RecurringKind>(
+    payment?.kind ?? "regular"
+  )
+  const [targetAccountId, setTargetAccountId] = useState(
+    payment?.targetAccountId ?? ""
+  )
+  const [frequency, setFrequency] = useState<RecurringFrequency>(
+    payment?.frequency ?? "monthly"
+  )
+  const [nextDate, setNextDate] = useState(
+    payment?.nextDate ?? toDateKey(new Date())
+  )
+  const [endMode, setEndMode] = useState<EndMode>(
+    payment?.endDate ? "date" : "none"
+  )
+  const [endDate, setEndDate] = useState(payment?.endDate ?? "")
+  const [remaining, setRemaining] = useState("")
   const [errors, setErrors] = useState<FormErrors>({})
   const hasAccounts = accounts.length > 0
+  const remainingUnit =
+    frequency === "weekly"
+      ? "weeks"
+      : frequency === "monthly"
+        ? "months"
+        : "years"
 
   const accountItems = accounts.map((account) => ({
     value: account.id,
-    label: `${account.name} · ${account.last4}`,
+    label: accountLabel(account),
   }))
+
+  const payFromItems =
+    kind === "income" ? [NO_ACCOUNT_ITEM, ...accountItems] : accountItems
 
   const categoryItems = categories.map((value) => ({
     value,
@@ -68,6 +122,17 @@ export function RecurringPaymentForm() {
 
   const handleKindChange = (next: RecurringKind) => {
     setKind(next)
+    if (next === "income") {
+      const incomeCategory = categories.includes("Salary")
+        ? "Salary"
+        : (categories[0] ?? "Salary")
+      setCategory(incomeCategory)
+      setTargetAccountId("")
+      return
+    }
+    if (!accountId) {
+      setAccountId(accounts[0]?.id ?? "")
+    }
     if (next === "debt") {
       setCategory("Debt")
       setTargetAccountId(
@@ -103,11 +168,14 @@ export function RecurringPaymentForm() {
     if (!amount.trim() || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       nextErrors.amount = "Enter an amount greater than zero."
     }
-    if (!accounts.some((account) => account.id === accountId)) {
+    if (
+      kind !== "income" &&
+      !accounts.some((account) => account.id === accountId)
+    ) {
       nextErrors.accountId = "Choose an account."
     }
     if (
-      kind !== "regular" &&
+      (kind === "debt" || kind === "savings") &&
       !accounts.some((account) => account.id === targetAccountId)
     ) {
       nextErrors.targetAccountId =
@@ -119,33 +187,79 @@ export function RecurringPaymentForm() {
       nextErrors.nextDate = "Choose the next payment date."
     }
 
+    let resolvedEndDate: string | undefined
+    if (endMode === "date") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+        nextErrors.endDate = "Choose the last payment date."
+      } else if (
+        /^\d{4}-\d{2}-\d{2}$/.test(nextDate) &&
+        endDate < nextDate
+      ) {
+        nextErrors.endDate =
+          "The last date must be on or after the next payment date."
+      } else {
+        resolvedEndDate = endDate
+      }
+    } else if (endMode === "remaining") {
+      const parsedRemaining = Number(remaining)
+      if (
+        !remaining.trim() ||
+        !Number.isInteger(parsedRemaining) ||
+        parsedRemaining < 1
+      ) {
+        nextErrors.remaining = `Enter 1 or more ${remainingUnit}.`
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+        resolvedEndDate = lastDateFromRemaining(
+          nextDate,
+          frequency,
+          parsedRemaining
+        )
+      }
+    }
+
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
       return
     }
 
     const cleanAmount = Math.round(parsedAmount * 100) / 100
-
-    addRecurringPayment({
+    const input = {
       name: trimmedName,
       amount: cleanAmount,
       accountId,
       category,
       kind,
-      targetAccountId: kind === "regular" ? undefined : targetAccountId,
+      targetAccountId:
+        kind === "debt" || kind === "savings" || kind === "income"
+          ? targetAccountId || undefined
+          : undefined,
       frequency,
       nextDate,
-    })
+      endDate: resolvedEndDate,
+    }
+    const description = `${trimmedName} · ${formatAmount(
+      cleanAmount,
+      preferences.currency,
+      { from: preferences.defaultCurrency }
+    )} ${FREQUENCY_LABELS[frequency].toLowerCase()}${
+      resolvedEndDate ? ` · ends ${resolvedEndDate}` : ""
+    }`
 
-    toast.success("Recurring payment added", {
-      description: `${trimmedName} · ${formatAmount(
-        cleanAmount,
-        preferences.currency
-      )} ${FREQUENCY_LABELS[frequency].toLowerCase()}`,
-    })
+    if (payment) {
+      updateRecurringPayment(payment.id, input)
+      toast.success("Recurring payment updated", { description })
+      onDone?.()
+      return
+    }
+
+    addRecurringPayment(input)
+    toast.success("Recurring payment added", { description })
 
     setName("")
     setAmount("")
+    setEndMode("none")
+    setEndDate("")
+    setRemaining("")
     setErrors({})
   }
 
@@ -153,11 +267,12 @@ export function RecurringPaymentForm() {
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <h2 className="font-heading text-2xl leading-tight font-semibold tracking-tight">
-          Add a recurring payment
+          {isEditing ? "Edit recurring payment" : "Add a recurring payment"}
         </h2>
         <p className="text-sm text-muted-foreground">
-          Set up a bill, a debt payment, or a savings transfer that repeats on
-          its own.
+          {isEditing
+            ? "Change the details of this repeating payment."
+            : "Set up a bill, a debt payment, a savings transfer, or income that repeats on its own."}
         </p>
       </div>
 
@@ -210,13 +325,19 @@ export function RecurringPaymentForm() {
         </Field>
 
         <Field data-invalid={Boolean(errors.accountId)}>
-          <FieldLabel htmlFor="rec-account">Pay from</FieldLabel>
+          <FieldLabel htmlFor="rec-account">
+            Pay from{kind === "income" ? " (optional)" : ""}
+          </FieldLabel>
           <Select
-            items={accountItems}
-            value={accountId}
+            items={payFromItems}
+            value={
+              kind === "income"
+                ? accountId || NO_ACCOUNT_VALUE
+                : accountId
+            }
             onValueChange={(value) => {
               if (typeof value === "string") {
-                setAccountId(value)
+                setAccountId(value === NO_ACCOUNT_VALUE ? "" : value)
               }
             }}
           >
@@ -229,7 +350,7 @@ export function RecurringPaymentForm() {
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                {accountItems.map((item) => (
+                {payFromItems.map((item) => (
                   <SelectItem key={item.value} value={item.value}>
                     {item.label}
                   </SelectItem>
@@ -239,6 +360,43 @@ export function RecurringPaymentForm() {
           </Select>
           {errors.accountId && <FieldError>{errors.accountId}</FieldError>}
         </Field>
+
+        {kind === "income" && (
+          <Field data-invalid={Boolean(errors.targetAccountId)}>
+            <FieldLabel htmlFor="rec-income-account">Income goes to</FieldLabel>
+            <Select
+              items={payFromItems}
+              value={targetAccountId || NO_ACCOUNT_VALUE}
+              onValueChange={(value) => {
+                if (typeof value === "string") {
+                  setTargetAccountId(
+                    value === NO_ACCOUNT_VALUE ? "" : value
+                  )
+                }
+              }}
+            >
+              <SelectTrigger
+                id="rec-income-account"
+                className="w-full"
+                aria-invalid={errors.targetAccountId ? true : undefined}
+              >
+                <SelectValue placeholder="Choose account" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {payFromItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            {errors.targetAccountId && (
+              <FieldError>{errors.targetAccountId}</FieldError>
+            )}
+          </Field>
+        )}
 
         <Field>
           <FieldLabel htmlFor="rec-frequency">Frequency</FieldLabel>
@@ -279,6 +437,71 @@ export function RecurringPaymentForm() {
         </Field>
 
         <Field>
+          <FieldLabel htmlFor="rec-end-mode">Ends</FieldLabel>
+          <Select
+            items={END_MODE_ITEMS}
+            value={endMode}
+            onValueChange={(value) => {
+              if (value === "none" || value === "date" || value === "remaining") {
+                setEndMode(value)
+              }
+            }}
+          >
+            <SelectTrigger id="rec-end-mode" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {END_MODE_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Field>
+
+        {endMode === "date" && (
+          <Field data-invalid={Boolean(errors.endDate)}>
+            <FieldLabel htmlFor="rec-end-date">Last payment date</FieldLabel>
+            <Input
+              id="rec-end-date"
+              type="date"
+              min={nextDate}
+              value={endDate}
+              onChange={(event) => setEndDate(event.target.value)}
+              aria-invalid={errors.endDate ? true : undefined}
+            />
+            {errors.endDate && <FieldError>{errors.endDate}</FieldError>}
+          </Field>
+        )}
+
+        {endMode === "remaining" && (
+          <Field data-invalid={Boolean(errors.remaining)}>
+            <FieldLabel htmlFor="rec-remaining">
+              Remaining {remainingUnit}
+            </FieldLabel>
+            <Input
+              id="rec-remaining"
+              type="number"
+              inputMode="numeric"
+              min="1"
+              step="1"
+              value={remaining}
+              onChange={(event) => setRemaining(event.target.value)}
+              placeholder="e.g. 12"
+              aria-invalid={errors.remaining ? true : undefined}
+            />
+            <FieldDescription>
+              Number of {remainingUnit} to pay, starting from the next payment
+              date.
+            </FieldDescription>
+            {errors.remaining && <FieldError>{errors.remaining}</FieldError>}
+          </Field>
+        )}
+
+        <Field>
           <FieldLabel htmlFor="rec-kind">Goes to</FieldLabel>
           <Select
             items={RECURRING_KIND_ITEMS}
@@ -307,7 +530,7 @@ export function RecurringPaymentForm() {
           </Select>
         </Field>
 
-        {kind === "regular" && (
+        {(kind === "regular" || kind === "income") && (
           <Field>
             <FieldLabel htmlFor="rec-category">Category</FieldLabel>
             <Select
@@ -335,7 +558,7 @@ export function RecurringPaymentForm() {
           </Field>
         )}
 
-        {kind !== "regular" && (
+        {(kind === "debt" || kind === "savings") && (
           <Field
             data-invalid={Boolean(errors.targetAccountId)}
             className={kind === "savings" ? "" : "col-span-2"}
@@ -378,7 +601,7 @@ export function RecurringPaymentForm() {
 
       <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
         <Button type="submit" disabled={!hasAccounts}>
-          Add recurring payment
+          {isEditing ? "Save changes" : "Add recurring payment"}
         </Button>
       </div>
     </form>

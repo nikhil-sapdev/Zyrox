@@ -2,10 +2,12 @@ import { useState } from "react"
 import {
   CircleCheckIcon,
   CreditCardIcon,
+  PencilIcon,
   PiggyBankIcon,
   ReceiptTextIcon,
   Repeat2Icon,
   Trash2Icon,
+  TrendingUpIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -24,6 +26,10 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+} from "@/components/ui/dialog"
 import {
   Card,
   CardContent,
@@ -50,6 +56,7 @@ import {
   formatAmount,
   formatDateLabel,
   monthlyEquivalent,
+  remainingOccurrences,
   useFinance,
   type RecurringPayment,
 } from "@/lib/finance"
@@ -70,10 +77,11 @@ export function RecordExpenses({
     recordRecurringPayment,
     deleteRecurringPayment,
   } = useFinance()
-  const { currency, hideBalances } = preferences
+  const { currency, defaultCurrency, hideBalances } = preferences
   const [deleteTarget, setDeleteTarget] = useState<RecurringPayment | null>(
     null
   )
+  const [editTarget, setEditTarget] = useState<RecurringPayment | null>(null)
 
   const accountNames = new Map(
     accounts.map((account) => [account.id, account.name])
@@ -86,7 +94,7 @@ export function RecordExpenses({
         totals.debt += value
       } else if (payment.kind === "savings") {
         totals.savings += value
-      } else {
+      } else if (payment.kind === "regular") {
         totals.regular += value
       }
       return totals
@@ -101,7 +109,7 @@ export function RecordExpenses({
   const handleRecord = (payment: RecurringPayment) => {
     recordRecurringPayment(payment.id)
     toast.success("Payment recorded", {
-      description: `${payment.name} · ${formatAmount(payment.amount, currency, { hide: hideBalances })}`,
+      description: `${payment.name} · ${formatAmount(payment.amount, currency, { from: defaultCurrency, hide: hideBalances })}`,
     })
   }
 
@@ -193,7 +201,7 @@ export function RecordExpenses({
                       Regular
                     </p>
                     <p className="mt-1 font-heading text-lg leading-none font-semibold tabular-nums">
-                      {formatAmount(monthlyTotals.regular, currency, {
+                      {formatAmount(monthlyTotals.regular, currency, { from: defaultCurrency,
                         hide: hideBalances,
                         decimals: 0,
                       })}
@@ -207,7 +215,7 @@ export function RecordExpenses({
                       To debt
                     </p>
                     <p className="mt-1 font-heading text-lg leading-none font-semibold tabular-nums">
-                      {formatAmount(monthlyTotals.debt, currency, {
+                      {formatAmount(monthlyTotals.debt, currency, { from: defaultCurrency,
                         hide: hideBalances,
                         decimals: 0,
                       })}
@@ -221,7 +229,7 @@ export function RecordExpenses({
                       To savings
                     </p>
                     <p className="mt-1 font-heading text-lg leading-none font-semibold tabular-nums">
-                      {formatAmount(monthlyTotals.savings, currency, {
+                      {formatAmount(monthlyTotals.savings, currency, { from: defaultCurrency,
                         hide: hideBalances,
                         decimals: 0,
                       })}
@@ -253,14 +261,21 @@ export function RecordExpenses({
                           ? CreditCardIcon
                           : payment.kind === "savings"
                             ? PiggyBankIcon
-                            : Repeat2Icon
+                            : payment.kind === "income"
+                              ? TrendingUpIcon
+                              : Repeat2Icon
                       const targetName = payment.targetAccountId
                         ? accountNames.get(payment.targetAccountId)
                         : undefined
                       const sourceName = accountNames.get(payment.accountId)
-                      const route = targetName
-                        ? `${sourceName ?? "Account"} → ${targetName}`
-                        : (sourceName ?? "Account")
+                      const route =
+                        payment.kind === "income"
+                          ? (targetName ??
+                            (sourceName || "No account"))
+                          : targetName
+                            ? `${sourceName ?? "Account"} → ${targetName}`
+                            : (sourceName ?? "Account")
+                      const left = remainingOccurrences(payment)
 
                       return (
                         <div
@@ -278,20 +293,26 @@ export function RecordExpenses({
                               <p className="truncate text-sm font-medium text-foreground">
                                 {payment.name}
                               </p>
-                              {payment.kind !== "regular" && (
-                                <Badge variant="secondary">
-                                  To {RECURRING_KIND_LABELS[payment.kind].toLowerCase()}
-                                </Badge>
+                              {payment.kind === "income" ? (
+                                <Badge variant="secondary">Income</Badge>
+                              ) : (
+                                payment.kind !== "regular" && (
+                                  <Badge variant="secondary">
+                                    To {RECURRING_KIND_LABELS[payment.kind].toLowerCase()}
+                                  </Badge>
+                                )
                               )}
                             </div>
                             <p className="truncate text-xs text-muted-foreground">
                               {FREQUENCY_LABELS[payment.frequency]} · Next{" "}
                               {formatDateLabel(payment.nextDate)} · {route}
+                              {left !== null &&
+                                ` · ${left} ${left === 1 ? "payment" : "payments"} left`}
                             </p>
                           </div>
                           <div className="flex items-center gap-2 sm:shrink-0">
                             <span className="mr-auto text-sm font-semibold tabular-nums sm:mr-1">
-                              {formatAmount(payment.amount, currency, {
+                              {formatAmount(payment.amount, currency, { from: defaultCurrency,
                                 hide: hideBalances,
                               })}
                             </span>
@@ -304,6 +325,16 @@ export function RecordExpenses({
                             >
                               <CircleCheckIcon data-icon="inline-start" />
                               Record
+                            </Button>
+                            <Button
+                              size="icon-sm"
+                              variant="ghost"
+                              onClick={() => setEditTarget(payment)}
+                              aria-label={`Edit ${payment.name}`}
+                              title="Edit payment"
+                              className="rounded-full"
+                            >
+                              <PencilIcon />
                             </Button>
                             <Button
                               size="icon-sm"
@@ -325,6 +356,23 @@ export function RecordExpenses({
           </div>
         </TabsContent>
       </Tabs>
+
+      <Dialog
+        open={editTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditTarget(null)
+          }
+        }}
+      >
+        <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
+          <RecurringPaymentForm
+            key={editTarget?.id ?? "edit"}
+            payment={editTarget}
+            onDone={() => setEditTarget(null)}
+          />
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog
         open={deleteTarget !== null}

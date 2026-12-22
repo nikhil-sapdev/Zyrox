@@ -14,14 +14,14 @@ import { isFirebaseConfigured } from "./firebase-config"
 
 export type CloudStatus = "signed-out" | "syncing" | "synced" | "error"
 
-export type AccountType =
-  | "checking"
-  | "savings"
-  | "credit"
-  | "investment"
-  | "cash"
+export type AccountType = string
 
-export type TransactionType = "income" | "expense"
+export interface AccountTypeDef {
+  id: string
+  name: string
+}
+
+export type TransactionType = "income" | "expense" | "transfer"
 
 export const DEFAULT_CATEGORIES = [
   "Food",
@@ -46,43 +46,37 @@ export interface BudgetGroup {
   color: string
 }
 
-export const ACCOUNT_TYPES = [
-  "checking",
-  "savings",
-  "credit",
-  "investment",
-  "cash",
-] as const
+export const DEFAULT_ACCOUNT_TYPES: AccountTypeDef[] = [
+  { id: "checking", name: "Checking" },
+  { id: "savings", name: "Savings" },
+  { id: "credit", name: "Credit card" },
+  { id: "investment", name: "Investment" },
+  { id: "cash", name: "Cash" },
+]
 
-export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
-  checking: "Checking",
-  savings: "Savings",
-  credit: "Credit card",
-  investment: "Investment",
-  cash: "Cash",
-}
-
-export const ACCOUNT_TYPE_ITEMS = ACCOUNT_TYPES.map((value) => ({
-  value,
-  label: ACCOUNT_TYPE_LABELS[value],
-}))
-
-export type RecurringKind = "regular" | "debt" | "savings"
+export type RecurringKind = "regular" | "debt" | "savings" | "income"
 
 export type RecurringFrequency = "weekly" | "monthly" | "yearly"
 
-export const RECURRING_KINDS = ["regular", "debt", "savings"] as const
+export const RECURRING_KINDS = [
+  "regular",
+  "debt",
+  "savings",
+  "income",
+] as const
 
 export const RECURRING_KIND_LABELS: Record<RecurringKind, string> = {
   regular: "Regular",
   debt: "Debt",
   savings: "Savings",
+  income: "Income",
 }
 
 export const RECURRING_KIND_ITEMS = [
   { value: "regular", label: "Regular expense" },
   { value: "debt", label: "Debt repayment" },
   { value: "savings", label: "Savings" },
+  { value: "income", label: "Income" },
 ]
 
 export const RECURRING_FREQUENCIES = [
@@ -124,20 +118,27 @@ export const CURRENCY_ITEMS = CURRENCY_CODES.map((value) => ({
 export interface Account {
   id: string
   name: string
-  institution: string
   type: AccountType
   balance: number
   last4: string
 }
 
+export function accountLabel(account: Account): string {
+  return account.last4
+    ? `${account.name} · •••• ${account.last4}`
+    : account.name
+}
+
 export interface Transaction {
   id: string
   accountId: string
+  toAccountId?: string
   name: string
   category: Category
   type: TransactionType
   amount: number
   date: string
+  recurringId?: string
 }
 
 export interface RecurringPayment {
@@ -150,6 +151,7 @@ export interface RecurringPayment {
   targetAccountId?: string
   frequency: RecurringFrequency
   nextDate: string
+  endDate?: string
   lastPaidDate?: string
 }
 
@@ -162,6 +164,7 @@ export interface NewRecurringPayment {
   targetAccountId?: string
   frequency: RecurringFrequency
   nextDate: string
+  endDate?: string
 }
 
 export interface UpcomingOccurrence {
@@ -180,6 +183,7 @@ export interface Preferences {
   hideBalances: boolean
   weeklySummary: boolean
   currency: CurrencyCode
+  defaultCurrency: CurrencyCode
 }
 
 export interface FinanceState {
@@ -189,6 +193,7 @@ export interface FinanceState {
   categories: Category[]
   profile: Profile
   preferences: Preferences
+  accountTypes: AccountTypeDef[]
   monthlyBudget: number
   budgetGroups: BudgetGroup[]
 }
@@ -199,6 +204,7 @@ export interface NewTransaction {
   type: TransactionType
   amount: number
   accountId: string
+  toAccountId?: string
 }
 
 export interface NewTransactionInput extends NewTransaction {
@@ -207,9 +213,9 @@ export interface NewTransactionInput extends NewTransaction {
 
 export interface AccountInput {
   name: string
-  institution: string
   type: AccountType
   balance: number
+  last4: string
 }
 
 export const MONTHLY_BUDGET = 2500
@@ -286,6 +292,31 @@ function addMonthsToKey(key: string, months: number): string {
   return toDateKey(target)
 }
 
+export function lastDateFromRemaining(
+  nextDate: string,
+  frequency: RecurringFrequency,
+  remaining: number
+): string {
+  let key = nextDate
+  for (let step = 1; step < remaining; step += 1) {
+    key = advanceDateKey(key, frequency)
+  }
+  return key
+}
+
+export function remainingOccurrences(payment: RecurringPayment): number | null {
+  if (!payment.endDate) {
+    return null
+  }
+  let count = 0
+  let key = payment.nextDate
+  while (key <= payment.endDate && count < 10000) {
+    count += 1
+    key = advanceDateKey(key, payment.frequency)
+  }
+  return count
+}
+
 export function advanceDateKey(
   key: string,
   frequency: RecurringFrequency
@@ -323,6 +354,9 @@ export function getUpcomingOccurrences(
   const occurrences: UpcomingOccurrence[] = []
 
   for (const payment of payments) {
+    if (payment.endDate && payment.nextDate > payment.endDate) {
+      continue
+    }
     let key = payment.nextDate
     let steps = 0
 
@@ -331,7 +365,14 @@ export function getUpcomingOccurrences(
       steps += 1
     }
 
+    if (payment.endDate && key > payment.endDate) {
+      continue
+    }
+
     while (key <= monthEnd && key.startsWith(monthPrefix) && steps < 800) {
+      if (payment.endDate && key > payment.endDate) {
+        break
+      }
       occurrences.push({ payment, dateKey: key, overdue: key < todayKey })
       key = advanceDateKey(key, payment.frequency)
       steps += 1
@@ -348,12 +389,43 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-function randomLast4(): string {
-  return String(Math.floor(1000 + Math.random() * 9000))
-}
-
 function roundMoney(value: number): number {
   return Math.round(value * 100) / 100
+}
+
+function transactionDeltas(
+  transaction: Pick<Transaction, "type" | "accountId" | "toAccountId" | "amount">
+): Map<string, number> {
+  const deltas = new Map<string, number>()
+  const add = (accountId: string, change: number) => {
+    if (!accountId) {
+      return
+    }
+    deltas.set(accountId, (deltas.get(accountId) ?? 0) + change)
+  }
+  const amount = Math.abs(transaction.amount)
+  if (transaction.type === "income") {
+    add(transaction.accountId, amount)
+  } else if (transaction.type === "transfer") {
+    add(transaction.accountId, -amount)
+    add(transaction.toAccountId ?? "", amount)
+  } else {
+    add(transaction.accountId, -amount)
+  }
+  return deltas
+}
+
+function applyAccountDeltas(
+  accounts: Account[],
+  deltas: Map<string, number>
+): Account[] {
+  return accounts.map((account) => {
+    const change = deltas.get(account.id)
+    if (!change) {
+      return account
+    }
+    return { ...account, balance: roundMoney(account.balance + change) }
+  })
 }
 
 export function createInitialState(): FinanceState {
@@ -362,7 +434,6 @@ export function createInitialState(): FinanceState {
       {
         id: "acc-checking",
         name: "Everyday Checking",
-        institution: "Northbank",
         type: "checking",
         balance: 4280.65,
         last4: "4821",
@@ -370,7 +441,6 @@ export function createInitialState(): FinanceState {
       {
         id: "acc-savings",
         name: "Rainy Day Savings",
-        institution: "Northbank",
         type: "savings",
         balance: 12450,
         last4: "7730",
@@ -378,7 +448,6 @@ export function createInitialState(): FinanceState {
       {
         id: "acc-credit",
         name: "Travel Rewards",
-        institution: "Vela Card",
         type: "credit",
         balance: -642.18,
         last4: "1048",
@@ -386,7 +455,6 @@ export function createInitialState(): FinanceState {
       {
         id: "acc-invest",
         name: "Index Fund",
-        institution: "Pennant Invest",
         type: "investment",
         balance: 8771.95,
         last4: "2216",
@@ -592,7 +660,9 @@ export function createInitialState(): FinanceState {
       hideBalances: false,
       weeklySummary: true,
       currency: "USD",
+      defaultCurrency: "USD",
     },
+    accountTypes: DEFAULT_ACCOUNT_TYPES.map((type) => ({ ...type })),
     monthlyBudget: MONTHLY_BUDGET,
     budgetGroups: BUDGET_GROUPS.map((group) => ({
       ...group,
@@ -612,7 +682,9 @@ export function createEmptyState(): FinanceState {
       hideBalances: false,
       weeklySummary: true,
       currency: "USD",
+      defaultCurrency: "USD",
     },
+    accountTypes: DEFAULT_ACCOUNT_TYPES.map((type) => ({ ...type })),
     monthlyBudget: MONTHLY_BUDGET,
     budgetGroups: BUDGET_GROUPS.map((group) => ({
       ...group,
@@ -625,7 +697,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function parseAccount(raw: unknown): Account | null {
+function parseAccount(
+  raw: unknown,
+  accountTypes: AccountTypeDef[]
+): Account | null {
   if (!isRecord(raw)) {
     return null
   }
@@ -636,24 +711,25 @@ function parseAccount(raw: unknown): Account | null {
   if (typeof raw.name !== "string" || !raw.name.trim()) {
     return null
   }
-  if (!ACCOUNT_TYPES.includes(raw.type as AccountType)) {
+  if (!accountTypes.some((type) => type.id === raw.type)) {
     return null
   }
   if (!Number.isFinite(balance)) {
     return null
   }
 
+  // Old accounts had a bank name and a random number. Clear that number so
+  // the user can enter the real last 4 digits.
+  const isLegacy = typeof raw.institution === "string"
+  const rawLast4 = typeof raw.last4 === "string" ? raw.last4.trim() : ""
+  const last4 = !isLegacy && /^\d{4}$/.test(rawLast4) ? rawLast4 : ""
+
   return {
     id: raw.id,
     name: raw.name.trim(),
-    institution:
-      typeof raw.institution === "string" && raw.institution.trim()
-        ? raw.institution.trim()
-        : "Personal",
     type: raw.type as AccountType,
     balance: roundMoney(balance),
-    last4:
-      typeof raw.last4 === "string" && raw.last4 ? raw.last4 : randomLast4(),
+    last4,
   }
 }
 
@@ -665,7 +741,18 @@ function parseTransaction(raw: unknown): Transaction | null {
   if (typeof raw.id !== "string" || !raw.id) {
     return null
   }
-  if (typeof raw.accountId !== "string" || !raw.accountId) {
+  if (
+    raw.type !== "income" &&
+    raw.type !== "expense" &&
+    raw.type !== "transfer"
+  ) {
+    return null
+  }
+  if (typeof raw.accountId !== "string") {
+    return null
+  }
+  // Income can have no account.
+  if (!raw.accountId && raw.type !== "income") {
     return null
   }
   if (typeof raw.name !== "string" || !raw.name.trim()) {
@@ -674,24 +761,33 @@ function parseTransaction(raw: unknown): Transaction | null {
   if (typeof raw.category !== "string" || !raw.category.trim()) {
     return null
   }
-  if (raw.type !== "income" && raw.type !== "expense") {
-    return null
-  }
   if (!Number.isFinite(amount) || amount < 0) {
     return null
   }
   if (typeof raw.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date)) {
     return null
   }
+  let toAccountId: string | undefined
+  if (raw.type === "transfer") {
+    if (typeof raw.toAccountId !== "string" || !raw.toAccountId) {
+      return null
+    }
+    toAccountId = raw.toAccountId
+  }
 
   return {
     id: raw.id,
     accountId: raw.accountId,
+    toAccountId,
     name: raw.name.trim(),
     category: raw.category.trim(),
     type: raw.type,
     amount: roundMoney(amount),
     date: raw.date,
+    recurringId:
+      typeof raw.recurringId === "string" && raw.recurringId
+        ? raw.recurringId
+        : undefined,
   }
 }
 
@@ -703,16 +799,20 @@ function parseRecurringPayment(raw: unknown): RecurringPayment | null {
   if (typeof raw.id !== "string" || !raw.id) {
     return null
   }
-  if (typeof raw.accountId !== "string" || !raw.accountId) {
+  if (!RECURRING_KINDS.includes(raw.kind as RecurringKind)) {
+    return null
+  }
+  if (typeof raw.accountId !== "string") {
+    return null
+  }
+  // Income can have no account.
+  if (!raw.accountId && raw.kind !== "income") {
     return null
   }
   if (typeof raw.name !== "string" || !raw.name.trim()) {
     return null
   }
   if (typeof raw.category !== "string" || !raw.category.trim()) {
-    return null
-  }
-  if (!RECURRING_KINDS.includes(raw.kind as RecurringKind)) {
     return null
   }
   if (
@@ -743,6 +843,12 @@ function parseRecurringPayment(raw: unknown): RecurringPayment | null {
         : undefined,
     frequency: raw.frequency as RecurringFrequency,
     nextDate: raw.nextDate,
+    endDate:
+      typeof raw.endDate === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(raw.endDate) &&
+      raw.endDate >= raw.nextDate
+        ? raw.endDate
+        : undefined,
     lastPaidDate:
       typeof raw.lastPaidDate === "string" &&
       /^\d{4}-\d{2}-\d{2}$/.test(raw.lastPaidDate)
@@ -760,7 +866,31 @@ function parseState(raw: unknown): FinanceState | null {
     return null
   }
 
-  const accounts = source.accounts.map(parseAccount)
+  const accountTypes: AccountTypeDef[] = []
+  const seenTypeIds = new Set<string>()
+  if (Array.isArray(source.accountTypes)) {
+    for (const item of source.accountTypes) {
+      if (!isRecord(item)) {
+        continue
+      }
+      const id = typeof item.id === "string" ? item.id.trim() : ""
+      const name = typeof item.name === "string" ? item.name.trim() : ""
+      if (!id || !name || seenTypeIds.has(id)) {
+        continue
+      }
+      seenTypeIds.add(id)
+      accountTypes.push({ id, name })
+    }
+  }
+  if (accountTypes.length === 0) {
+    DEFAULT_ACCOUNT_TYPES.forEach((type) =>
+      accountTypes.push({ ...type })
+    )
+  }
+
+  const accounts = source.accounts.map((raw) =>
+    parseAccount(raw, accountTypes)
+  )
   if (accounts.some((account) => account === null)) {
     return null
   }
@@ -772,7 +902,12 @@ function parseState(raw: unknown): FinanceState | null {
     return null
   }
   const validTransactions = (transactions as Transaction[]).filter(
-    (transaction) => accountIds.has(transaction.accountId)
+    (transaction) =>
+      (transaction.type === "income" && transaction.accountId === "") ||
+      (accountIds.has(transaction.accountId) &&
+        (transaction.type !== "transfer" ||
+          (transaction.toAccountId !== undefined &&
+            accountIds.has(transaction.toAccountId))))
   )
 
   let recurringPayments: RecurringPayment[] = []
@@ -782,7 +917,9 @@ function parseState(raw: unknown): FinanceState | null {
       return null
     }
     recurringPayments = (parsedPayments as RecurringPayment[]).filter(
-      (payment) => accountIds.has(payment.accountId)
+      (payment) =>
+        accountIds.has(payment.accountId) ||
+        (payment.kind === "income" && payment.accountId === "")
     )
   }
 
@@ -883,7 +1020,13 @@ function parseState(raw: unknown): FinanceState | null {
       currency: CURRENCY_CODES.includes(preferences.currency as CurrencyCode)
         ? (preferences.currency as CurrencyCode)
         : "USD",
+      defaultCurrency: CURRENCY_CODES.includes(
+        preferences.defaultCurrency as CurrencyCode
+      )
+        ? (preferences.defaultCurrency as CurrencyCode)
+        : "USD",
     },
+    accountTypes,
     monthlyBudget,
     budgetGroups,
   }
@@ -907,14 +1050,19 @@ function loadState(): FinanceState {
 }
 
 interface FinanceContextValue extends FinanceState {
-  addTransaction: (input: NewTransaction) => void
+  addTransaction: (input: NewTransactionInput) => void
   updateTransaction: (id: string, input: NewTransactionInput) => void
+  deleteTransaction: (id: string) => void
   addRecurringPayment: (input: NewRecurringPayment) => void
+  updateRecurringPayment: (id: string, input: NewRecurringPayment) => void
   deleteRecurringPayment: (id: string) => void
   recordRecurringPayment: (id: string) => void
   addAccount: (input: AccountInput) => void
   updateAccount: (id: string, input: AccountInput) => void
   deleteAccount: (id: string) => void
+  addAccountType: (name: string) => void
+  renameAccountType: (id: string, name: string) => void
+  deleteAccountType: (id: string) => void
   updateProfile: (profile: Partial<Profile>) => void
   updatePreferences: (patch: Partial<Preferences>) => void
   addCategory: (name: string) => void
@@ -1054,31 +1202,44 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer)
   }, [state, cloudUser, syncedUid])
 
-  const addTransaction = useCallback((input: NewTransaction) => {
+  const addTransaction = useCallback((input: NewTransactionInput) => {
     const amount = roundMoney(Math.abs(input.amount))
 
     setState((current) => {
-      if (!current.accounts.some((account) => account.id === input.accountId)) {
+      if (input.type === "transfer") {
+        if (
+          input.accountId === input.toAccountId ||
+          !current.accounts.some((account) => account.id === input.accountId) ||
+          !current.accounts.some((account) => account.id === input.toAccountId)
+        ) {
+          return current
+        }
+      } else if (
+        !current.accounts.some((account) => account.id === input.accountId)
+      ) {
         return current
       }
 
-      const change = input.type === "income" ? amount : -amount
+      const date =
+        input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date)
+          ? input.date
+          : toDateKey(new Date())
       const transaction: Transaction = {
         id: makeId("txn"),
         accountId: input.accountId,
+        toAccountId: input.type === "transfer" ? input.toAccountId : undefined,
         name: input.name.trim(),
         category: input.category,
         type: input.type,
         amount,
-        date: toDateKey(new Date()),
+        date,
       }
 
       return {
         ...current,
-        accounts: current.accounts.map((account) =>
-          account.id === input.accountId
-            ? { ...account, balance: roundMoney(account.balance + change) }
-            : account
+        accounts: applyAccountDeltas(
+          current.accounts,
+          transactionDeltas(transaction)
         ),
         transactions: [transaction, ...current.transactions],
       }
@@ -1094,41 +1255,48 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         if (!existing) {
           return current
         }
-        if (
+        if (input.type === "transfer") {
+          if (
+            input.accountId === input.toAccountId ||
+            !current.accounts.some(
+              (account) => account.id === input.accountId
+            ) ||
+            !current.accounts.some(
+              (account) => account.id === input.toAccountId
+            )
+          ) {
+            return current
+          }
+        } else if (
           !current.accounts.some((account) => account.id === input.accountId)
         ) {
           return current
         }
 
-        const reverseOld = existing.type === "income" ? -existing.amount : existing.amount
-        const applyNew = input.type === "income" ? amount : -amount
+        const next: Transaction = {
+          ...existing,
+          accountId: input.accountId,
+          toAccountId:
+            input.type === "transfer" ? input.toAccountId : undefined,
+          name: input.name.trim(),
+          category: input.category,
+          type: input.type,
+          amount,
+          date:
+            input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date)
+              ? input.date
+              : existing.date,
+        }
+        const deltas = transactionDeltas(next)
+        for (const [accountId, change] of transactionDeltas(existing)) {
+          deltas.set(accountId, (deltas.get(accountId) ?? 0) - change)
+        }
 
         return {
           ...current,
-          accounts: current.accounts.map((account) => {
-            let balance = account.balance
-            if (account.id === existing.accountId) {
-              balance += reverseOld
-            }
-            if (account.id === input.accountId) {
-              balance += applyNew
-            }
-            return balance === account.balance
-              ? account
-              : { ...account, balance: roundMoney(balance) }
-          }),
+          accounts: applyAccountDeltas(current.accounts, deltas),
           transactions: current.transactions.map((transaction) =>
-            transaction.id === id
-              ? {
-                  ...transaction,
-                  accountId: input.accountId,
-                  name: input.name.trim(),
-                  category: input.category,
-                  type: input.type,
-                  amount,
-                  date: input.date ?? transaction.date,
-                }
-              : transaction
+            transaction.id === id ? next : transaction
           ),
         }
       })
@@ -1136,12 +1304,35 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     []
   )
 
+  const deleteTransaction = useCallback((id: string) => {
+    setState((current) => {
+      const existing = current.transactions.find((item) => item.id === id)
+      if (!existing) {
+        return current
+      }
+      const deltas = transactionDeltas(existing)
+      for (const [accountId, change] of deltas) {
+        deltas.set(accountId, -change)
+      }
+
+      return {
+        ...current,
+        accounts: applyAccountDeltas(current.accounts, deltas),
+        transactions: current.transactions.filter((item) => item.id !== id),
+      }
+    })
+  }, [])
+
   const addRecurringPayment = useCallback((input: NewRecurringPayment) => {
     const amount = roundMoney(Math.abs(input.amount))
 
     setState((current) => {
-      if (!current.accounts.some((account) => account.id === input.accountId)) {
-        return current
+      if (input.kind !== "income" || input.accountId !== "") {
+        if (
+          !current.accounts.some((account) => account.id === input.accountId)
+        ) {
+          return current
+        }
       }
 
       const category =
@@ -1158,9 +1349,14 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         category,
         kind: input.kind,
         targetAccountId:
-          input.kind === "regular" ? undefined : input.targetAccountId,
+          input.kind === "debt" ||
+          input.kind === "savings" ||
+          input.kind === "income"
+            ? input.targetAccountId || undefined
+            : undefined,
         frequency: input.frequency,
         nextDate: input.nextDate,
+        endDate: input.endDate,
       }
 
       return {
@@ -1172,6 +1368,61 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       }
     })
   }, [])
+
+  const updateRecurringPayment = useCallback(
+    (id: string, input: NewRecurringPayment) => {
+      const amount = roundMoney(Math.abs(input.amount))
+
+      setState((current) => {
+        if (input.kind !== "income" || input.accountId !== "") {
+          if (
+            !current.accounts.some((account) => account.id === input.accountId)
+          ) {
+            return current
+          }
+        }
+        if (!current.recurringPayments.some((payment) => payment.id === id)) {
+          return current
+        }
+
+        const category =
+          input.kind === "debt"
+            ? "Debt"
+            : input.kind === "savings"
+              ? "Savings"
+              : input.category
+
+        return {
+          ...current,
+          categories: current.categories.includes(category)
+            ? current.categories
+            : [...current.categories, category],
+          recurringPayments: current.recurringPayments.map((payment) =>
+            payment.id === id
+              ? {
+                  ...payment,
+                  name: input.name.trim(),
+                  amount,
+                  accountId: input.accountId,
+                  category,
+                  kind: input.kind,
+                  targetAccountId:
+                    input.kind === "debt" ||
+                    input.kind === "savings" ||
+                    input.kind === "income"
+                      ? input.targetAccountId || undefined
+                      : undefined,
+                  frequency: input.frequency,
+                  nextDate: input.nextDate,
+                  endDate: input.endDate,
+                }
+              : payment
+          ),
+        }
+      })
+    },
+    []
+  )
 
   const deleteRecurringPayment = useCallback((id: string) => {
     setState((current) => ({
@@ -1188,14 +1439,32 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       if (!payment) {
         return current
       }
-      if (!current.accounts.some((account) => account.id === payment.accountId)) {
+      const isIncome = payment.kind === "income"
+      if (
+        !isIncome &&
+        !current.accounts.some((account) => account.id === payment.accountId)
+      ) {
         return current
       }
 
       const amount = roundMoney(Math.abs(payment.amount))
       const todayKey = toDateKey(new Date())
+      const isLastPayment = Boolean(
+        payment.endDate &&
+          advanceDateKey(payment.nextDate, payment.frequency) > payment.endDate
+      )
+      const incomeAccountId =
+        isIncome &&
+        payment.targetAccountId &&
+        current.accounts.some(
+          (account) => account.id === payment.targetAccountId
+        )
+          ? payment.targetAccountId
+          : ""
       const targetId =
-        payment.kind === "regular" ? undefined : payment.targetAccountId
+        payment.kind === "debt" || payment.kind === "savings"
+          ? payment.targetAccountId
+          : undefined
       const movesToTarget =
         targetId !== undefined &&
         targetId !== payment.accountId &&
@@ -1203,21 +1472,24 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
       const transaction: Transaction = {
         id: makeId("txn"),
-        accountId: payment.accountId,
+        accountId: isIncome ? incomeAccountId : payment.accountId,
         name: payment.name,
         category: payment.category,
-        type: "expense",
+        type: isIncome ? "income" : "expense",
         amount,
         date: todayKey,
+        recurringId: payment.id,
       }
 
       return {
         ...current,
         accounts: current.accounts.map((account) => {
-          if (account.id === payment.accountId) {
+          if (account.id === transaction.accountId) {
             return {
               ...account,
-              balance: roundMoney(account.balance - amount),
+              balance: roundMoney(
+                account.balance + (isIncome ? amount : -amount)
+              ),
             }
           }
           if (movesToTarget && account.id === targetId) {
@@ -1229,15 +1501,21 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           return account
         }),
         transactions: [transaction, ...current.transactions],
-        recurringPayments: current.recurringPayments.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                lastPaidDate: todayKey,
-                nextDate: advanceDateKey(item.nextDate, item.frequency),
-              }
-            : item
-        ),
+        recurringPayments: current.recurringPayments.flatMap((item) => {
+          if (item.id !== id) {
+            return [item]
+          }
+          if (isLastPayment) {
+            return []
+          }
+          return [
+            {
+              ...item,
+              lastPaidDate: todayKey,
+              nextDate: advanceDateKey(item.nextDate, item.frequency),
+            },
+          ]
+        }),
       }
     })
   }, [])
@@ -1246,10 +1524,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const account: Account = {
       id: makeId("acc"),
       name: input.name.trim(),
-      institution: input.institution.trim() || "Personal",
       type: input.type,
       balance: roundMoney(input.balance),
-      last4: randomLast4(),
+      last4: input.last4.trim(),
     }
 
     setState((current) => ({
@@ -1266,9 +1543,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           ? {
               ...account,
               name: input.name.trim(),
-              institution: input.institution.trim() || "Personal",
               type: input.type,
               balance: roundMoney(input.balance),
+              last4: input.last4.trim(),
             }
           : account
       ),
@@ -1280,13 +1557,79 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       ...current,
       accounts: current.accounts.filter((account) => account.id !== id),
       transactions: current.transactions.filter(
-        (transaction) => transaction.accountId !== id
+        (transaction) =>
+          transaction.accountId !== id && transaction.toAccountId !== id
       ),
       recurringPayments: current.recurringPayments.filter(
         (payment) =>
           payment.accountId !== id && payment.targetAccountId !== id
       ),
     }))
+  }, [])
+
+  const addAccountType = useCallback((name: string) => {
+    const clean = name.trim()
+    if (!clean) {
+      return
+    }
+    setState((current) => {
+      if (
+        current.accountTypes.some(
+          (type) => type.name.toLowerCase() === clean.toLowerCase()
+        )
+      ) {
+        return current
+      }
+      return {
+        ...current,
+        accountTypes: [
+          ...current.accountTypes,
+          { id: makeId("type"), name: clean },
+        ],
+      }
+    })
+  }, [])
+
+  const renameAccountType = useCallback((id: string, name: string) => {
+    const clean = name.trim()
+    if (!clean) {
+      return
+    }
+    setState((current) => {
+      if (!current.accountTypes.some((type) => type.id === id)) {
+        return current
+      }
+      if (
+        current.accountTypes.some(
+          (type) =>
+            type.id !== id &&
+            type.name.toLowerCase() === clean.toLowerCase()
+        )
+      ) {
+        return current
+      }
+      return {
+        ...current,
+        accountTypes: current.accountTypes.map((type) =>
+          type.id === id ? { ...type, name: clean } : type
+        ),
+      }
+    })
+  }, [])
+
+  const deleteAccountType = useCallback((id: string) => {
+    setState((current) => {
+      if (current.accountTypes.length <= 1) {
+        return current
+      }
+      if (current.accounts.some((account) => account.type === id)) {
+        return current
+      }
+      return {
+        ...current,
+        accountTypes: current.accountTypes.filter((type) => type.id !== id),
+      }
+    })
   }, [])
 
   const updateProfile = useCallback((profile: Partial<Profile>) => {
@@ -1485,12 +1828,17 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       ...state,
       addTransaction,
       updateTransaction,
+      deleteTransaction,
       addRecurringPayment,
+      updateRecurringPayment,
       deleteRecurringPayment,
       recordRecurringPayment,
       addAccount,
       updateAccount,
       deleteAccount,
+      addAccountType,
+      renameAccountType,
+      deleteAccountType,
       updateProfile,
       updatePreferences,
       addCategory,
@@ -1513,12 +1861,17 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       state,
       addTransaction,
       updateTransaction,
+      deleteTransaction,
       addRecurringPayment,
+      updateRecurringPayment,
       deleteRecurringPayment,
       recordRecurringPayment,
       addAccount,
       updateAccount,
       deleteAccount,
+      addAccountType,
+      renameAccountType,
+      deleteAccountType,
       updateProfile,
       updatePreferences,
       addCategory,
@@ -1557,13 +1910,15 @@ export function useFinance(): FinanceContextValue {
 export function formatAmount(
   amount: number,
   currency: CurrencyCode,
-  options: { hide?: boolean; decimals?: number } = {}
+  options: { hide?: boolean; decimals?: number; from?: CurrencyCode } = {}
 ): string {
   if (options.hide) {
     return "••••••"
   }
 
+  const from = options.from ?? "USD"
   const { locale, rate } = CURRENCIES[currency]
+  const fromRate = CURRENCIES[from]?.rate ?? 1
   const decimals = options.decimals ?? 2
 
   return new Intl.NumberFormat(locale, {
@@ -1571,13 +1926,13 @@ export function formatAmount(
     currency,
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-  }).format(amount * rate)
+  }).format(amount * (rate / fromRate))
 }
 
 export function formatSigned(
   amount: number,
   currency: CurrencyCode,
-  options: { hide?: boolean; decimals?: number } = {}
+  options: { hide?: boolean; decimals?: number; from?: CurrencyCode } = {}
 ): string {
   const absolute = formatAmount(Math.abs(amount), currency, options)
   if (options.hide) {

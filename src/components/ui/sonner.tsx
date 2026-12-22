@@ -14,10 +14,13 @@ import { useTheme } from "@/components/theme-provider"
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
+  const { duration = 4000, ...rest } = props
 
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
+      duration={duration}
+      closeButton
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
@@ -32,6 +35,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
+          "--toast-duration": `${Number(duration)}ms`,
         } as React.CSSProperties
       }
       toastOptions={{
@@ -39,7 +43,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           toast: "cn-toast",
         },
       }}
-      {...props}
+      {...rest}
     />
   )
 }

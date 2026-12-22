@@ -270,9 +270,50 @@ export function Settings() {
               <FieldGroup className="gap-5">
                 <Field orientation="responsive">
                   <FieldContent>
+                    <FieldLabel htmlFor="default-currency">Default currency</FieldLabel>
+                    <FieldDescription>
+                      Currency used when you enter amounts and balances.
+                    </FieldDescription>
+                  </FieldContent>
+                  <Select
+                    items={CURRENCY_ITEMS}
+                    value={preferences.defaultCurrency}
+                    onValueChange={(value) => {
+                      if (
+                        typeof value === "string" &&
+                        (CURRENCY_CODES as string[]).includes(value)
+                      ) {
+                        updatePreferences({
+                          defaultCurrency: value as CurrencyCode,
+                        })
+                      }
+                    }}
+                  >
+                    <SelectTrigger
+                      id="default-currency"
+                      className="w-full @md:w-48"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="end">
+                      <SelectGroup>
+                        {CURRENCY_ITEMS.map((item) => (
+                          <SelectItem key={item.value} value={item.value}>
+                            {item.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </Field>
+
+                <Separator />
+
+                <Field orientation="responsive">
+                  <FieldContent>
                     <FieldLabel htmlFor="currency">Display currency</FieldLabel>
                     <FieldDescription>
-                      Balances convert from USD with sample rates.
+                      Amounts convert from your default currency with sample rates.
                     </FieldDescription>
                   </FieldContent>
                   <Select
