@@ -163,7 +163,7 @@ export function Dashboard({
           <p className="text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase">
             {fullDate.format(now)}
           </p>
-          <h1 className="font-display text-4xl leading-[1.05] tracking-tight text-balance sm:text-5xl">
+          <h1 className="font-heading text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-5xl">
             {getGreeting()}, {firstName}.
           </h1>
           <p className="text-sm text-muted-foreground sm:text-base">
@@ -203,29 +203,29 @@ export function Dashboard({
       )}
 
       <div className="grid gap-4 lg:grid-cols-12">
-        <Card className="relative overflow-hidden rounded-3xl border-0 bg-hero text-hero-foreground ring-1 ring-hero/30 [--card-spacing:--spacing(6)] lg:col-span-7">
+        <Card className="relative overflow-hidden rounded-3xl border-0 bg-primary text-primary-foreground ring-1 ring-primary/30 [--card-spacing:--spacing(6)] lg:col-span-7">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-32 -right-24 size-80 rounded-full border border-hero-foreground/10"
+            className="pointer-events-none absolute -top-32 -right-24 size-80 rounded-full border border-primary-foreground/10"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-16 -right-8 size-72 rounded-full border border-hero-foreground/10"
+            className="pointer-events-none absolute -top-16 -right-8 size-72 rounded-full border border-primary-foreground/10"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-16 -bottom-28 size-72 rounded-full bg-hero-accent/20 blur-3xl"
+            className="pointer-events-none absolute -right-16 -bottom-28 size-72 rounded-full bg-primary-foreground/10 blur-3xl"
           />
 
           <CardHeader className="relative">
             <div className="flex flex-wrap items-center gap-2">
               <Badge
                 variant="outline"
-                className="border-hero-foreground/15 bg-hero-foreground/10 text-hero-foreground"
+                className="border-primary-foreground/15 bg-primary-foreground/10 text-primary-foreground"
               >
                 Total balance
               </Badge>
-              <span className="text-xs text-hero-muted">
+              <span className="text-xs text-primary-foreground/70">
                 Across {accounts.length}{" "}
                 {accounts.length === 1 ? "account" : "accounts"}
               </span>
@@ -234,17 +234,17 @@ export function Dashboard({
 
           <CardContent className="relative flex flex-col gap-6">
             <div className="flex flex-col gap-2">
-              <p className="font-display text-[3.4rem] leading-[0.95] tracking-tight tabular-nums sm:text-6xl">
+              <p className="font-heading text-[3.4rem] leading-[0.95] font-semibold tracking-tight tabular-nums sm:text-6xl">
                 {formatAmount(netWorth, currency, { hide: hideBalances })}
               </p>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                <span className="text-hero-muted">Net this month</span>
-                <span className="inline-flex items-center gap-1 font-medium text-hero-accent">
+                <span className="text-primary-foreground/70">Net this month</span>
+                <span className="inline-flex items-center gap-1 font-medium text-primary-foreground">
                   <TrendingUpIcon className="size-4" aria-hidden="true" />
                   {formatSigned(monthNet, currency, { hide: hideBalances })}
                 </span>
                 {monthIncome > 0 && (
-                  <span className="text-hero-muted">
+                  <span className="text-primary-foreground/70">
                     · {savingsRate}% of income kept
                   </span>
                 )}
@@ -256,7 +256,7 @@ export function Dashboard({
                 onClick={onAddTransaction}
                 disabled={!hasAccounts}
                 title={hasAccounts ? undefined : "Add an account first"}
-                className="h-10 rounded-xl bg-hero-foreground px-4 text-hero hover:bg-hero-foreground/90"
+                className="h-10 rounded-xl bg-primary-foreground px-4 text-primary hover:bg-primary-foreground/90"
               >
                 <PlusIcon data-icon="inline-start" />
                 Add transaction
@@ -264,7 +264,7 @@ export function Dashboard({
               <Button
                 variant="ghost"
                 onClick={() => onNavigate("accounts")}
-                className="h-10 rounded-xl px-4 text-hero-foreground hover:bg-hero-foreground/10 hover:text-hero-foreground"
+                className="h-10 rounded-xl px-4 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
               >
                 View accounts
                 <ArrowRightIcon data-icon="inline-end" />
@@ -278,18 +278,18 @@ export function Dashboard({
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                  <span className="flex size-8 items-center justify-center rounded-lg bg-positive/10 text-positive">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                     <ArrowDownLeftIcon className="size-4" aria-hidden="true" />
                   </span>
                   Income
                 </div>
-                <Badge variant="secondary" className="text-positive">
+                <Badge variant="secondary">
                   This month
                 </Badge>
               </div>
             </CardHeader>
             <CardContent className="flex flex-col gap-1">
-              <p className="font-display text-4xl leading-none tracking-tight tabular-nums">
+              <p className="font-heading text-4xl leading-none font-semibold tracking-tight tabular-nums">
                 {formatAmount(monthIncome, currency, { hide: hideBalances })}
               </p>
               <p className="text-xs text-muted-foreground">
@@ -317,7 +317,7 @@ export function Dashboard({
             </CardHeader>
             <CardContent className="flex flex-col gap-2">
               <div className="flex flex-col gap-1">
-                <p className="font-display text-4xl leading-none tracking-tight tabular-nums">
+                <p className="font-heading text-4xl leading-none font-semibold tracking-tight tabular-nums">
                   {formatAmount(monthSpending, currency, {
                     hide: hideBalances,
                   })}
@@ -346,7 +346,7 @@ export function Dashboard({
                 </CardDescription>
               </div>
               <div className="shrink-0 text-right">
-                <p className="font-display text-3xl leading-none tracking-tight tabular-nums">
+                <p className="font-heading text-3xl leading-none font-semibold tracking-tight tabular-nums">
                   {formatAmount(weeklyTotal, currency, { hide: hideBalances })}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -426,7 +426,7 @@ export function Dashboard({
           <CardContent className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="font-display text-3xl leading-none tracking-tight tabular-nums">
+                <span className="font-heading text-3xl leading-none font-semibold tracking-tight tabular-nums">
                   {formatAmount(Math.abs(budgetRemaining), currency, {
                     hide: hideBalances,
                     decimals: 0,

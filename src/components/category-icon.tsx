@@ -59,7 +59,7 @@ export function CategoryIcon({
       className={cn(
         "flex size-10 shrink-0 items-center justify-center rounded-xl",
         type === "income"
-          ? "bg-positive/10 text-positive"
+          ? "bg-primary text-primary-foreground"
           : "bg-muted text-foreground",
         className
       )}

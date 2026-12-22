@@ -4,7 +4,7 @@ export function BrandMark({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-xl bg-hero text-hero-foreground shadow-sm ring-1 ring-hero/20",
+        "flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/20",
         className
       )}
       aria-hidden="true"
@@ -16,7 +16,7 @@ export function BrandMark({ className }: { className?: string }) {
           strokeWidth="2"
           strokeLinecap="round"
         />
-        <path d="M8.5 5.5 18 9.25l-9.5 4V5.5Z" fill="var(--hero-accent)" />
+        <path d="M8.5 5.5 18 9.25l-9.5 4V5.5Z" fill="currentColor" opacity=".65" />
         <circle cx="7" cy="20" r="1.4" fill="currentColor" opacity=".55" />
       </svg>
     </div>

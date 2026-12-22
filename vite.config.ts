@@ -23,8 +23,8 @@ export default defineConfig({
         short_name: "Pennant",
         description:
           "A calm, private place to see your balances, spending, and savings. Works offline.",
-        theme_color: "#184234",
-        background_color: "#f6f2e9",
+        theme_color: "#ffffff",
+        background_color: "#ffffff",
         display: "standalone",
         orientation: "portrait-primary",
         start_url: "/",

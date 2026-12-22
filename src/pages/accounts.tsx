@@ -145,7 +145,7 @@ export function Accounts({
           <p className="text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase">
             Overview
           </p>
-          <h1 className="font-display text-4xl leading-[1.05] tracking-tight sm:text-5xl">
+          <h1 className="font-heading text-4xl leading-[1.05] font-semibold tracking-tight sm:text-5xl">
             Accounts
           </h1>
           <p className="text-sm text-muted-foreground sm:text-base">
@@ -261,7 +261,7 @@ export function Accounts({
                   </div>
                   <p
                     className={cn(
-                      "font-display text-4xl leading-none tracking-tight tabular-nums",
+                      "font-heading text-4xl leading-none font-semibold tracking-tight tabular-nums",
                       account.balance < 0 && "text-destructive"
                     )}
                   >

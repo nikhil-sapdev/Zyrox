@@ -40,7 +40,7 @@ export function TransactionRow({
       <span
         className={cn(
           "shrink-0 text-sm font-semibold tabular-nums",
-          isIncome ? "text-positive" : "text-foreground"
+          isIncome ? "text-primary" : "text-foreground"
         )}
       >
         {isIncome ? "+" : "−"}

@@ -94,7 +94,7 @@ function AppContent() {
           <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
             <div className="flex items-center gap-2.5">
               <BrandMark />
-              <span className="font-display text-[1.7rem] leading-none tracking-tight">
+              <span className="font-heading text-[1.5rem] leading-none font-semibold tracking-tight">
                 Pennant
               </span>
             </div>

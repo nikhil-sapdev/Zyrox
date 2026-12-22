@@ -133,7 +133,7 @@ export function Settings() {
         <p className="text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase">
           Preferences
         </p>
-        <h1 className="font-display text-4xl leading-[1.05] tracking-tight sm:text-5xl">
+        <h1 className="font-heading text-4xl leading-[1.05] font-semibold tracking-tight sm:text-5xl">
           Settings
         </h1>
         <p className="text-sm text-muted-foreground sm:text-base">
@@ -144,28 +144,28 @@ export function Settings() {
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="flex flex-col gap-5 lg:col-span-7">
           <Card className="gap-0 overflow-hidden pt-0 [--card-spacing:--spacing(5)]">
-            <div className="relative h-24 overflow-hidden bg-hero">
+            <div className="relative h-24 overflow-hidden bg-primary">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-20 -right-10 size-56 rounded-full border border-hero-foreground/10"
+                className="pointer-events-none absolute -top-20 -right-10 size-56 rounded-full border border-primary-foreground/10"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-10 right-2 size-48 rounded-full border border-hero-foreground/10"
+                className="pointer-events-none absolute -top-10 right-2 size-48 rounded-full border border-primary-foreground/10"
               />
-              <span className="absolute bottom-4 left-5 font-display text-3xl leading-none tracking-tight text-hero-foreground/85 italic">
+              <span className="absolute right-5 bottom-4 font-heading text-2xl leading-none font-semibold tracking-tight text-primary-foreground/85">
                 Pennant
               </span>
             </div>
             <CardContent className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex items-end gap-4">
                 <Avatar className="-mt-16 size-20 ring-4 ring-card">
-                  <AvatarFallback className="bg-primary font-display text-3xl text-primary-foreground">
+                  <AvatarFallback className="bg-primary font-heading text-3xl font-semibold text-primary-foreground">
                     {getInitials(profile.name)}
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex min-w-0 flex-col gap-0.5 pb-1">
-                  <p className="truncate font-display text-2xl leading-tight tracking-tight">
+                  <p className="truncate font-heading text-2xl leading-tight font-semibold tracking-tight">
                     {profile.name}
                   </p>
                   <p className="truncate text-sm text-muted-foreground">
@@ -320,42 +320,42 @@ export function Settings() {
         </div>
 
         <div className="flex flex-col gap-5 lg:col-span-5">
-          <Card className="bg-hero text-hero-foreground ring-1 ring-hero/30 [--card-spacing:--spacing(5)]">
+          <Card className="bg-primary text-primary-foreground ring-1 ring-primary/30 [--card-spacing:--spacing(5)]">
             <CardHeader>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <BrandMark className="ring-hero-foreground/15" />
+                  <BrandMark className="ring-primary-foreground/15" />
                   <div className="flex flex-col gap-1">
-                    <CardTitle className="text-hero-foreground">
+                    <CardTitle className="text-primary-foreground">
                       Install Pennant
                     </CardTitle>
-                    <CardDescription className="text-hero-muted">
+                    <CardDescription className="text-primary-foreground/70">
                       App-like access, even offline.
                     </CardDescription>
                   </div>
                 </div>
                 <Badge
                   variant="outline"
-                  className="border-hero-foreground/20 text-hero-foreground"
+                  className="border-primary-foreground/20 text-primary-foreground"
                 >
                   {isInstalled ? "Installed" : "Free"}
                 </Badge>
               </div>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
-              <p className="text-sm leading-relaxed text-hero-muted">
+              <p className="text-sm leading-relaxed text-primary-foreground/70">
                 Add Pennant to your home screen. It opens full screen and keeps
                 working without a connection.
               </p>
               {isInstalled ? (
-                <p className="flex items-center gap-2 text-sm font-medium text-hero-accent">
+                <p className="flex items-center gap-2 text-sm font-medium text-primary-foreground">
                   <CircleCheckIcon className="size-4" aria-hidden="true" />
                   Pennant is installed on this device.
                 </p>
               ) : canInstall ? (
                 <Button
                   onClick={handleInstall}
-                  className="h-10 w-fit rounded-xl bg-hero-foreground px-4 text-hero hover:bg-hero-foreground/90"
+                  className="h-10 w-fit rounded-xl bg-primary-foreground px-4 text-primary hover:bg-primary-foreground/90"
                 >
                   <DownloadIcon data-icon="inline-start" />
                   Install app
@@ -364,18 +364,18 @@ export function Settings() {
                 <Button
                   variant="outline"
                   onClick={() => setInstallHelpOpen(true)}
-                  className="h-10 w-fit rounded-xl border-hero-foreground/25 bg-transparent px-4 text-hero-foreground hover:bg-hero-foreground/10 hover:text-hero-foreground"
+                  className="h-10 w-fit rounded-xl border-primary-foreground/25 bg-transparent px-4 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
                 >
                   <DownloadIcon data-icon="inline-start" />
                   How to install
                 </Button>
               )}
             </CardContent>
-            <CardFooter className="border-hero-foreground/10 bg-hero-foreground/5 text-xs text-hero-muted">
+            <CardFooter className="border-primary-foreground/10 bg-primary-foreground/5 text-xs text-primary-foreground/70">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="flex items-center gap-1.5">
                   <ShieldCheckIcon
-                    className="size-3.5 text-hero-accent"
+                    className="size-3.5 text-primary-foreground"
                     aria-hidden="true"
                   />
                   Offline ready
