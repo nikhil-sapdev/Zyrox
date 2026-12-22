@@ -30,6 +30,8 @@ const CATEGORY_ICONS: Record<Category, LucideIcon> = {
   Shopping: ShoppingBagIcon,
   Entertainment: ClapperboardIcon,
   Health: HeartPulseIcon,
+  Debt: CreditCardIcon,
+  Savings: PiggyBankIcon,
   Salary: BriefcaseBusinessIcon,
   Freelance: LaptopIcon,
   Other: CircleEllipsisIcon,

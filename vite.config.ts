@@ -19,8 +19,8 @@ export default defineConfig({
         navigateFallback: "index.html",
       },
       manifest: {
-        name: "Pennant — Personal Finance",
-        short_name: "Pennant",
+        name: "Zyrox — Personal Finance",
+        short_name: "Zyrox",
         description:
           "A calm, private place to see your balances, spending, and savings. Works offline.",
         theme_color: "#ffffff",

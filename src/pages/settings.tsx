@@ -80,15 +80,15 @@ import {
 const INSTALL_STEPS = [
   {
     title: "iPhone or iPad",
-    body: "Open Pennant in Safari. Tap Share, then choose Add to Home Screen.",
+    body: "Open Zyrox in Safari. Tap Share, then choose Add to Home Screen.",
   },
   {
     title: "Android",
-    body: "Open Pennant in Chrome. Tap the three-dot menu, then choose Install app or Add to Home screen.",
+    body: "Open Zyrox in Chrome. Tap the three-dot menu, then choose Install app or Add to Home screen.",
   },
   {
     title: "Computer",
-    body: "Look for the install icon in the address bar. Or open your browser menu and choose Install Pennant.",
+    body: "Look for the install icon in the address bar. Or open your browser menu and choose Install Zyrox.",
   },
 ]
 
@@ -112,7 +112,7 @@ export function Settings() {
   const handleInstall = async () => {
     const outcome = await promptInstall()
     if (outcome === "accepted") {
-      toast.success("Pennant is installing", {
+      toast.success("Zyrox is installing", {
         description: "Look for it on your home screen.",
       })
     } else if (outcome === "unavailable") {
@@ -137,7 +137,7 @@ export function Settings() {
           Settings
         </h1>
         <p className="text-sm text-muted-foreground sm:text-base">
-          Make Pennant feel like yours.
+          Make Zyrox feel like yours.
         </p>
       </section>
 
@@ -154,7 +154,7 @@ export function Settings() {
                 className="pointer-events-none absolute -top-10 right-2 size-48 rounded-full border border-primary-foreground/10"
               />
               <span className="absolute right-5 bottom-4 font-heading text-2xl leading-none font-semibold tracking-tight text-primary-foreground/85">
-                Pennant
+                Zyrox
               </span>
             </div>
             <CardContent className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -188,7 +188,7 @@ export function Settings() {
             <CardHeader>
               <CardTitle>Preferences</CardTitle>
               <CardDescription>
-                Choose how Pennant looks and what it shows you.
+                Choose how Zyrox looks and what it shows you.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-5">
@@ -327,7 +327,7 @@ export function Settings() {
                   <BrandMark className="ring-primary-foreground/15" />
                   <div className="flex flex-col gap-1">
                     <CardTitle className="text-primary-foreground">
-                      Install Pennant
+                      Install Zyrox
                     </CardTitle>
                     <CardDescription className="text-primary-foreground/70">
                       App-like access, even offline.
@@ -344,13 +344,13 @@ export function Settings() {
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <p className="text-sm leading-relaxed text-primary-foreground/70">
-                Add Pennant to your home screen. It opens full screen and keeps
+                Add Zyrox to your home screen. It opens full screen and keeps
                 working without a connection.
               </p>
               {isInstalled ? (
                 <p className="flex items-center gap-2 text-sm font-medium text-primary-foreground">
                   <CircleCheckIcon className="size-4" aria-hidden="true" />
-                  Pennant is installed on this device.
+                  Zyrox is installed on this device.
                 </p>
               ) : canInstall ? (
                 <Button
@@ -417,7 +417,7 @@ export function Settings() {
       </div>
 
       <p className="text-center text-xs text-muted-foreground">
-        Pennant · Private by design · Works offline
+        Zyrox · Private by design · Works offline
       </p>
 
       <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} />
@@ -425,9 +425,9 @@ export function Settings() {
       <Dialog open={installHelpOpen} onOpenChange={setInstallHelpOpen}>
         <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Install Pennant</DialogTitle>
+            <DialogTitle>Install Zyrox</DialogTitle>
             <DialogDescription>
-              Pennant installs from your browser. No app store is needed.
+              Zyrox installs from your browser. No app store is needed.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4 text-sm">

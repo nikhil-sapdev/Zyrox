@@ -2,48 +2,89 @@ import { useEffect, useState } from "react"
 import {
   DownloadIcon,
   LayoutDashboardIcon,
+  MenuIcon,
   MoonIcon,
+  ReceiptTextIcon,
+  Repeat2Icon,
   SettingsIcon,
   SunIcon,
   WalletCardsIcon,
+  XIcon,
 } from "lucide-react"
 
 import { BrandMark } from "@/components/brand-mark"
-import { TransactionDialog } from "@/components/transaction-dialog"
 import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs"
 import { useTheme } from "@/components/theme-provider"
 import { useMediaQuery, usePwaInstall } from "@/hooks/use-pwa"
 import { FinanceProvider } from "@/lib/finance"
+import { cn } from "@/lib/utils"
 import { Accounts } from "@/pages/accounts"
 import { Dashboard } from "@/pages/dashboard"
+import { RecordExpenses, type RecordTab } from "@/pages/record-expenses"
 import { Settings } from "@/pages/settings"
 
-type TabValue = "dashboard" | "accounts" | "settings"
+type Page = "dashboard" | "accounts" | "record" | "settings"
 
-const NAV_ITEMS: {
-  value: TabValue
+interface NavItem {
+  key: string
   label: string
   icon: typeof LayoutDashboardIcon
-}[] = [
-  { value: "dashboard", label: "Dashboard", icon: LayoutDashboardIcon },
-  { value: "accounts", label: "Accounts", icon: WalletCardsIcon },
-  { value: "settings", label: "Settings", icon: SettingsIcon },
-]
+  active: boolean
+  onSelect: () => void
+}
+
+interface NavSection {
+  title: string
+  items: NavItem[]
+}
+
+function SidebarNav({ sections }: { sections: NavSection[] }) {
+  return (
+    <nav aria-label="Main navigation" className="flex flex-col gap-6">
+      {sections.map((section) => (
+        <div key={section.title} className="flex flex-col gap-1.5">
+          <p className="px-3 text-[0.68rem] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+            {section.title}
+          </p>
+          <div className="flex flex-col gap-0.5">
+            {section.items.map((item) => {
+              const Icon = item.icon
+
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={item.onSelect}
+                  aria-current={item.active ? "page" : undefined}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                    item.active
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                  )}
+                >
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </nav>
+  )
+}
 
 function AppContent() {
-  const [tab, setTab] = useState<TabValue>("dashboard")
-  const [transactionOpen, setTransactionOpen] = useState(
-    () =>
-      new URLSearchParams(window.location.search).get("action") ===
-      "add-transaction"
+  const initialAction =
+    new URLSearchParams(window.location.search).get("action") ===
+    "add-transaction"
+  const [page, setPage] = useState<Page>(() =>
+    initialAction ? "record" : "dashboard"
   )
+  const [recordTab, setRecordTab] = useState<RecordTab>("regular")
+  const [navOpen, setNavOpen] = useState(false)
   const { theme, setTheme } = useTheme()
   const systemPrefersDark = useMediaQuery("(prefers-color-scheme: dark)")
   const { canInstall, promptInstall } = usePwaInstall()
@@ -59,20 +100,87 @@ function AppContent() {
     }
   }, [])
 
-  const handleTabChange = (value: unknown) => {
-    if (value === "dashboard" || value === "accounts" || value === "settings") {
-      setTab(value)
-      window.scrollTo({ top: 0 })
+  useEffect(() => {
+    if (!navOpen) {
+      return undefined
     }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setNavOpen(false)
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [navOpen])
+
+  const goTo = (next: Page) => {
+    setPage(next)
+    setNavOpen(false)
+    window.scrollTo({ top: 0 })
   }
 
-  const handleNavigate = (next: TabValue) => {
-    setTab(next)
+  const openRecord = (tab: RecordTab) => {
+    setRecordTab(tab)
+    goTo("record")
+  }
+
+  const handleTabChange = (tab: RecordTab) => {
+    setRecordTab(tab)
     window.scrollTo({ top: 0 })
   }
 
   const toggleTheme = () => {
     setTheme(isDark ? "light" : "dark")
+  }
+
+  const sections: NavSection[] = [
+    {
+      title: "Overview",
+      items: [
+        {
+          key: "dashboard",
+          label: "Dashboard",
+          icon: LayoutDashboardIcon,
+          active: page === "dashboard",
+          onSelect: () => goTo("dashboard"),
+        },
+        {
+          key: "accounts",
+          label: "Accounts",
+          icon: WalletCardsIcon,
+          active: page === "accounts",
+          onSelect: () => goTo("accounts"),
+        },
+      ],
+    },
+    {
+      title: "Record Expenses",
+      items: [
+        {
+          key: "record-regular",
+          label: "Regular payment",
+          icon: ReceiptTextIcon,
+          active: page === "record" && recordTab === "regular",
+          onSelect: () => openRecord("regular"),
+        },
+        {
+          key: "record-recurring",
+          label: "Recurring payment",
+          icon: Repeat2Icon,
+          active: page === "record" && recordTab === "recurring",
+          onSelect: () => openRecord("recurring"),
+        },
+      ],
+    },
+  ]
+
+  const pageTitle: Record<Page, string> = {
+    dashboard: "Overview",
+    accounts: "Overview",
+    record: "Record Expenses",
+    settings: "Settings",
   }
 
   return (
@@ -85,19 +193,85 @@ function AppContent() {
         <div className="absolute top-[38%] -left-48 size-[28rem] rounded-full bg-chart-2/15 blur-3xl dark:bg-chart-2/10" />
       </div>
 
-      <Tabs
-        value={tab}
-        onValueChange={handleTabChange}
-        className="flex min-h-svh flex-col gap-0"
-      >
-        <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-xl">
-          <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
-            <div className="flex items-center gap-2.5">
-              <BrandMark />
-              <span className="font-heading text-[1.5rem] leading-none font-semibold tracking-tight">
-                Pennant
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar p-4 lg:flex">
+        <button
+          type="button"
+          onClick={() => goTo("dashboard")}
+          className="mb-6 flex w-fit items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <BrandMark />
+          <span className="font-heading text-[1.5rem] leading-none font-semibold tracking-tight">
+            Zyrox
+          </span>
+        </button>
+        <div className="flex-1 overflow-y-auto">
+          <SidebarNav sections={sections} />
+        </div>
+        <p className="px-3 text-xs text-muted-foreground">
+          Private by design · Works offline
+        </p>
+      </aside>
+
+      {navOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            type="button"
+            aria-label="Close navigation"
+            onClick={() => setNavOpen(false)}
+            className="absolute inset-0 bg-black/40 backdrop-blur-xs"
+          />
+          <aside
+            aria-label="Sidebar"
+            className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar p-4 shadow-2xl"
+          >
+            <div className="mb-6 flex items-center justify-between gap-2 px-2">
+              <button
+                type="button"
+                onClick={() => goTo("dashboard")}
+                className="flex items-center gap-2.5 rounded-lg py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <BrandMark />
+                <span className="font-heading text-[1.5rem] leading-none font-semibold tracking-tight">
+                  Zyrox
+                </span>
+              </button>
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                onClick={() => setNavOpen(false)}
+                aria-label="Close navigation"
+                className="rounded-full"
+              >
+                <XIcon />
+              </Button>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              <SidebarNav sections={sections} />
+            </div>
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-h-svh flex-col lg:pl-64">
+        <header className="sticky top-0 z-30 border-b border-border/60 bg-background/80 backdrop-blur-xl">
+          <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
+            <div className="flex items-center gap-2 lg:hidden">
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                onClick={() => setNavOpen(true)}
+                aria-label="Open navigation"
+                className="rounded-full"
+              >
+                <MenuIcon />
+              </Button>
+              <span className="font-heading text-[1.35rem] leading-none font-semibold tracking-tight">
+                Zyrox
               </span>
             </div>
+            <p className="hidden text-sm font-medium text-muted-foreground lg:block">
+              {pageTitle[page]}
+            </p>
             <div className="flex items-center gap-1">
               {canInstall && (
                 <Button
@@ -107,7 +281,7 @@ function AppContent() {
                   className="rounded-full"
                 >
                   <DownloadIcon data-icon="inline-start" />
-                  Install
+                  <span className="hidden sm:inline">Install</span>
                 </Button>
               )}
               <Button
@@ -121,50 +295,46 @@ function AppContent() {
               >
                 {isDark ? <SunIcon /> : <MoonIcon />}
               </Button>
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                onClick={() => goTo("settings")}
+                aria-label="Settings"
+                title="Settings"
+                className={cn(
+                  "rounded-full",
+                  page === "settings" && "bg-muted text-foreground"
+                )}
+              >
+                <SettingsIcon />
+              </Button>
             </div>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-32 sm:px-6 sm:pt-8">
-          <TabsContent value="dashboard">
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-10 sm:px-6 sm:pt-8">
+          {page === "dashboard" && (
             <Dashboard
-              onNavigate={handleNavigate}
-              onAddTransaction={() => setTransactionOpen(true)}
+              onNavigate={(target) => {
+                if (target === "accounts") {
+                  goTo("accounts")
+                } else {
+                  openRecord("recurring")
+                }
+              }}
+              onAddTransaction={() => openRecord("regular")}
             />
-          </TabsContent>
-          <TabsContent value="accounts">
-            <Accounts onAddTransaction={() => setTransactionOpen(true)} />
-          </TabsContent>
-          <TabsContent value="settings">
-            <Settings />
-          </TabsContent>
+          )}
+          {page === "accounts" && (
+            <Accounts onAddTransaction={() => openRecord("regular")} />
+          )}
+          {page === "record" && (
+            <RecordExpenses tab={recordTab} onTabChange={handleTabChange} />
+          )}
+          {page === "settings" && <Settings />}
         </main>
+      </div>
 
-        <TabsList
-          aria-label="Main navigation"
-          className="fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-1/2 z-50 h-auto w-[calc(100%-2rem)] max-w-md -translate-x-1/2 gap-1 rounded-2xl border border-border/70 bg-card/90 p-1.5 text-muted-foreground shadow-xl backdrop-blur-xl group-data-horizontal/tabs:h-auto"
-        >
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon
-
-            return (
-              <TabsTrigger
-                key={item.value}
-                value={item.value}
-                className="h-auto flex-1 flex-col gap-1 rounded-xl px-3 py-2 text-[0.7rem] leading-none font-medium text-muted-foreground transition-all after:hidden hover:bg-muted/60 hover:text-foreground data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:text-muted-foreground dark:hover:text-foreground dark:data-active:bg-primary dark:data-active:text-primary-foreground [&_svg:not([class*='size-'])]:size-[1.15rem]"
-              >
-                <Icon aria-hidden="true" />
-                <span>{item.label}</span>
-              </TabsTrigger>
-            )
-          })}
-        </TabsList>
-      </Tabs>
-
-      <TransactionDialog
-        open={transactionOpen}
-        onOpenChange={setTransactionOpen}
-      />
       <Toaster position="top-center" />
     </>
   )

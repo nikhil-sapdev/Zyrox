@@ -2,12 +2,14 @@ import {
   ArrowDownLeftIcon,
   ArrowRightIcon,
   ArrowUpRightIcon,
+  CircleCheckIcon,
   PlusIcon,
   ReceiptTextIcon,
   SparklesIcon,
   TrendingUpIcon,
 } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, Cell, XAxis } from "recharts"
+import { toast } from "sonner"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -39,6 +41,7 @@ import {
   MONTHLY_BUDGET,
   formatAmount,
   formatSigned,
+  getUpcomingOccurrences,
   toDateKey,
   useFinance,
 } from "@/lib/finance"
@@ -57,6 +60,8 @@ const monthYear = new Intl.DateTimeFormat("en-US", {
   month: "long",
   year: "numeric",
 })
+const monthShort = new Intl.DateTimeFormat("en-US", { month: "short" })
+const dayNumber = new Intl.DateTimeFormat("en-US", { day: "numeric" })
 const fullDate = new Intl.DateTimeFormat("en-US", {
   weekday: "long",
   month: "long",
@@ -78,10 +83,17 @@ export function Dashboard({
   onNavigate,
   onAddTransaction,
 }: {
-  onNavigate: (tab: "accounts") => void
+  onNavigate: (target: "accounts" | "recurring") => void
   onAddTransaction: () => void
 }) {
-  const { accounts, transactions, profile, preferences } = useFinance()
+  const {
+    accounts,
+    transactions,
+    recurringPayments,
+    profile,
+    preferences,
+    recordRecurringPayment,
+  } = useFinance()
   const { currency, hideBalances, weeklySummary } = preferences
 
   const now = new Date()
@@ -152,6 +164,23 @@ export function Dashboard({
   const recentTransactions = [...transactions]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5)
+
+  const upcomingPayments = getUpcomingOccurrences(
+    recurringPayments,
+    monthPrefix,
+    todayKey
+  )
+  const upcomingTotal = upcomingPayments.reduce(
+    (sum, item) => sum + item.payment.amount,
+    0
+  )
+
+  const handleRecordRecurring = (paymentId: string, name: string, amount: number) => {
+    recordRecurringPayment(paymentId)
+    toast.success("Payment recorded", {
+      description: `${name} · ${formatAmount(amount, currency, { hide: hideBalances })}`,
+    })
+  }
 
   const firstName = profile.name.trim().split(/\s+/)[0] || "there"
   const hasAccounts = accounts.length > 0
@@ -482,7 +511,125 @@ export function Dashboard({
           </CardContent>
         </Card>
 
-        <Card className="[--card-spacing:--spacing(5)] lg:col-span-12">
+        <Card className="[--card-spacing:--spacing(5)] lg:col-span-5">
+          <CardHeader>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <CardTitle>Upcoming this month</CardTitle>
+                <CardDescription>
+                  {monthYear.format(now)} · {upcomingPayments.length}{" "}
+                  {upcomingPayments.length === 1 ? "payment" : "payments"}
+                </CardDescription>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onNavigate("recurring")}
+                className="rounded-full"
+              >
+                Manage
+                <ArrowRightIcon data-icon="inline-end" />
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {upcomingPayments.length === 0 ? (
+              <Empty className="border border-dashed border-border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <ReceiptTextIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>Nothing due this month</EmptyTitle>
+                  <EmptyDescription>
+                    Add a recurring payment to see it here.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-xs text-muted-foreground">
+                    Total due
+                  </span>
+                  <span className="font-heading text-2xl leading-none font-semibold tracking-tight tabular-nums">
+                    {formatAmount(upcomingTotal, currency, {
+                      hide: hideBalances,
+                    })}
+                  </span>
+                </div>
+                <div className="flex flex-col divide-y divide-border/60">
+                  {upcomingPayments.map((item) => {
+                    const dueDate = new Date(`${item.dateKey}T12:00:00`)
+                    const targetName = item.payment.targetAccountId
+                      ? accountNames.get(item.payment.targetAccountId)
+                      : undefined
+                    const destination =
+                      item.payment.kind === "debt"
+                        ? `To debt${targetName ? ` · ${targetName}` : ""}`
+                        : item.payment.kind === "savings"
+                          ? `To savings${targetName ? ` · ${targetName}` : ""}`
+                          : (accountNames.get(item.payment.accountId) ??
+                            "Account")
+
+                    return (
+                      <div
+                        key={`${item.payment.id}-${item.dateKey}`}
+                        className="flex items-center gap-3 py-2.5"
+                      >
+                        <div className="flex w-11 shrink-0 flex-col items-center rounded-lg bg-muted px-1 py-1.5 text-center">
+                          <span className="text-[0.6rem] leading-none font-medium tracking-wide text-muted-foreground uppercase">
+                            {monthShort.format(dueDate)}
+                          </span>
+                          <span className="mt-0.5 text-sm leading-none font-semibold tabular-nums">
+                            {dayNumber.format(dueDate)}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-foreground">
+                            {item.payment.name}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {item.overdue && (
+                              <span className="font-medium text-destructive">
+                                Overdue ·{" "}
+                              </span>
+                            )}
+                            {destination}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <span className="text-sm font-semibold tabular-nums">
+                            {formatAmount(item.payment.amount, currency, {
+                              hide: hideBalances,
+                            })}
+                          </span>
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            onClick={() =>
+                              handleRecordRecurring(
+                                item.payment.id,
+                                item.payment.name,
+                                item.payment.amount
+                              )
+                            }
+                            aria-label={`Record ${item.payment.name} payment`}
+                            className="rounded-md"
+                          >
+                            <CircleCheckIcon data-icon="inline-start" />
+                            Record
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="[--card-spacing:--spacing(5)] lg:col-span-7">
           <CardHeader>
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-col gap-1">

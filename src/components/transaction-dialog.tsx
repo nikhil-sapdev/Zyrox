@@ -46,7 +46,13 @@ interface FormErrors {
   accountId?: string
 }
 
-function TransactionForm({ onDone }: { onDone: () => void }) {
+export function TransactionForm({
+  onDone,
+  embedded = false,
+}: {
+  onDone: () => void
+  embedded?: boolean
+}) {
   const { accounts, addTransaction, preferences } = useFinance()
   const [name, setName] = useState("")
   const [amount, setAmount] = useState("")
@@ -98,18 +104,38 @@ function TransactionForm({ onDone }: { onDone: () => void }) {
         preferences.currency
       )} · ${trimmedName}`,
     })
+
+    if (embedded) {
+      setName("")
+      setAmount("")
+      setErrors({})
+      return
+    }
+
     onDone()
   }
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-      <DialogHeader>
-        <DialogTitle>Add transaction</DialogTitle>
-        <DialogDescription>
-          Record a purchase or some money coming in. Your balances update right
-          away.
-        </DialogDescription>
-      </DialogHeader>
+      {embedded ? (
+        <div className="flex flex-col gap-1.5">
+          <h2 className="font-heading text-2xl leading-tight font-semibold tracking-tight">
+            Add a regular payment
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Record a purchase or some money coming in. Your balances update
+            right away.
+          </p>
+        </div>
+      ) : (
+        <DialogHeader>
+          <DialogTitle>Add transaction</DialogTitle>
+          <DialogDescription>
+            Record a purchase or some money coming in. Your balances update
+            right away.
+          </DialogDescription>
+        </DialogHeader>
+      )}
 
       <FieldGroup className="grid grid-cols-2 gap-4">
         <Field data-invalid={Boolean(errors.name)} className="col-span-2">
@@ -228,14 +254,20 @@ function TransactionForm({ onDone }: { onDone: () => void }) {
         </Field>
       </FieldGroup>
 
-      <DialogFooter>
-        <DialogClose
-          render={<Button type="button" variant="outline" />}
-        >
-          Cancel
-        </DialogClose>
-        <Button type="submit">Add transaction</Button>
-      </DialogFooter>
+      {embedded ? (
+        <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+          <Button type="submit">Add payment</Button>
+        </div>
+      ) : (
+        <DialogFooter>
+          <DialogClose
+            render={<Button type="button" variant="outline" />}
+          >
+            Cancel
+          </DialogClose>
+          <Button type="submit">Add transaction</Button>
+        </DialogFooter>
+      )}
     </form>
   )
 }

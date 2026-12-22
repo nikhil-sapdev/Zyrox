@@ -7,7 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider.tsx"
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider defaultTheme="light" storageKey="pennant-theme">
+    <ThemeProvider defaultTheme="light" storageKey="zyrox-theme">
       <App />
     </ThemeProvider>
   </StrictMode>

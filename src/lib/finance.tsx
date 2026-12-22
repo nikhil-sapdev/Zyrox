@@ -24,6 +24,8 @@ export const CATEGORIES = [
   "Shopping",
   "Entertainment",
   "Health",
+  "Debt",
+  "Savings",
   "Salary",
   "Freelance",
   "Other",
@@ -55,6 +57,41 @@ export const ACCOUNT_TYPE_ITEMS = ACCOUNT_TYPES.map((value) => ({
 export const CATEGORY_ITEMS = CATEGORIES.map((value) => ({
   value,
   label: value,
+}))
+
+export type RecurringKind = "regular" | "debt" | "savings"
+
+export type RecurringFrequency = "weekly" | "monthly" | "yearly"
+
+export const RECURRING_KINDS = ["regular", "debt", "savings"] as const
+
+export const RECURRING_KIND_LABELS: Record<RecurringKind, string> = {
+  regular: "Regular",
+  debt: "Debt",
+  savings: "Savings",
+}
+
+export const RECURRING_KIND_ITEMS = [
+  { value: "regular", label: "Regular expense" },
+  { value: "debt", label: "Debt repayment" },
+  { value: "savings", label: "Savings" },
+]
+
+export const RECURRING_FREQUENCIES = [
+  "weekly",
+  "monthly",
+  "yearly",
+] as const
+
+export const FREQUENCY_LABELS: Record<RecurringFrequency, string> = {
+  weekly: "Weekly",
+  monthly: "Monthly",
+  yearly: "Yearly",
+}
+
+export const FREQUENCY_ITEMS = RECURRING_FREQUENCIES.map((value) => ({
+  value,
+  label: FREQUENCY_LABELS[value],
 }))
 
 export type CurrencyCode = "USD" | "EUR" | "GBP" | "INR"
@@ -95,6 +132,36 @@ export interface Transaction {
   date: string
 }
 
+export interface RecurringPayment {
+  id: string
+  name: string
+  amount: number
+  accountId: string
+  category: Category
+  kind: RecurringKind
+  targetAccountId?: string
+  frequency: RecurringFrequency
+  nextDate: string
+  lastPaidDate?: string
+}
+
+export interface NewRecurringPayment {
+  name: string
+  amount: number
+  accountId: string
+  category: Category
+  kind: RecurringKind
+  targetAccountId?: string
+  frequency: RecurringFrequency
+  nextDate: string
+}
+
+export interface UpcomingOccurrence {
+  payment: RecurringPayment
+  dateKey: string
+  overdue: boolean
+}
+
 export interface Profile {
   name: string
   email: string
@@ -109,6 +176,7 @@ export interface Preferences {
 export interface FinanceState {
   accounts: Account[]
   transactions: Transaction[]
+  recurringPayments: RecurringPayment[]
   profile: Profile
   preferences: Preferences
 }
@@ -156,13 +224,14 @@ export const BUDGET_GROUPS: {
   },
   {
     name: "Everything else",
-    categories: ["Transport", "Health", "Other"],
+    categories: ["Transport", "Health", "Debt", "Savings", "Other"],
     budget: 100,
     color: "var(--chart-4)",
   },
 ]
 
-const STORAGE_KEY = "pennant:data:v1"
+const STORAGE_KEY = "zyrox:data:v1"
+const LEGACY_STORAGE_KEY = "pennant:data:v1"
 
 export function toDateKey(date: Date): string {
   const year = date.getFullYear()
@@ -176,6 +245,84 @@ function daysAgo(days: number): string {
   date.setHours(12, 0, 0, 0)
   date.setDate(date.getDate() - days)
   return toDateKey(date)
+}
+
+function daysFromNow(days: number): string {
+  const date = new Date()
+  date.setHours(12, 0, 0, 0)
+  date.setDate(date.getDate() + days)
+  return toDateKey(date)
+}
+
+function parseDateKey(key: string): Date {
+  return new Date(`${key}T12:00:00`)
+}
+
+function addMonthsToKey(key: string, months: number): string {
+  const [year, month, day] = key.split("-").map(Number)
+  const target = new Date(year, month - 1 + months, 1, 12)
+  const lastDay = new Date(
+    target.getFullYear(),
+    target.getMonth() + 1,
+    0
+  ).getDate()
+  target.setDate(Math.min(day, lastDay))
+  return toDateKey(target)
+}
+
+export function advanceDateKey(
+  key: string,
+  frequency: RecurringFrequency
+): string {
+  if (frequency === "weekly") {
+    const date = parseDateKey(key)
+    date.setDate(date.getDate() + 7)
+    return toDateKey(date)
+  }
+  if (frequency === "monthly") {
+    return addMonthsToKey(key, 1)
+  }
+  return addMonthsToKey(key, 12)
+}
+
+export function monthlyEquivalent(payment: RecurringPayment): number {
+  if (payment.frequency === "weekly") {
+    return (payment.amount * 52) / 12
+  }
+  if (payment.frequency === "yearly") {
+    return payment.amount / 12
+  }
+  return payment.amount
+}
+
+export function getUpcomingOccurrences(
+  payments: RecurringPayment[],
+  monthPrefix: string,
+  todayKey: string
+): UpcomingOccurrence[] {
+  const [year, month] = monthPrefix.split("-").map(Number)
+  const monthStart = `${monthPrefix}-01`
+  const lastDay = new Date(year, month, 0).getDate()
+  const monthEnd = `${monthPrefix}-${String(lastDay).padStart(2, "0")}`
+  const occurrences: UpcomingOccurrence[] = []
+
+  for (const payment of payments) {
+    let key = payment.nextDate
+    let steps = 0
+
+    while (key < monthStart && steps < 800) {
+      key = advanceDateKey(key, payment.frequency)
+      steps += 1
+    }
+
+    while (key <= monthEnd && key.startsWith(monthPrefix) && steps < 800) {
+      occurrences.push({ payment, dateKey: key, overdue: key < todayKey })
+      key = advanceDateKey(key, payment.frequency)
+      steps += 1
+    }
+  }
+
+  return occurrences.sort((a, b) => a.dateKey.localeCompare(b.dateKey))
 }
 
 function makeId(prefix: string): string {
@@ -375,6 +522,50 @@ export function createInitialState(): FinanceState {
         date: daysAgo(11),
       },
     ],
+    recurringPayments: [
+      {
+        id: "rec-rent",
+        name: "Rent",
+        amount: 1450,
+        accountId: "acc-checking",
+        category: "Home",
+        kind: "regular",
+        frequency: "monthly",
+        nextDate: daysFromNow(2),
+      },
+      {
+        id: "rec-spotify",
+        name: "Spotify",
+        amount: 11.99,
+        accountId: "acc-credit",
+        category: "Entertainment",
+        kind: "regular",
+        frequency: "monthly",
+        nextDate: daysFromNow(4),
+      },
+      {
+        id: "rec-credit-card",
+        name: "Credit card payment",
+        amount: 300,
+        accountId: "acc-checking",
+        category: "Debt",
+        kind: "debt",
+        targetAccountId: "acc-credit",
+        frequency: "monthly",
+        nextDate: daysFromNow(5),
+      },
+      {
+        id: "rec-emergency-fund",
+        name: "Emergency fund",
+        amount: 400,
+        accountId: "acc-checking",
+        category: "Savings",
+        kind: "savings",
+        targetAccountId: "acc-savings",
+        frequency: "monthly",
+        nextDate: daysFromNow(8),
+      },
+    ],
     profile: {
       name: "Alex Morgan",
       email: "alex@example.com",
@@ -391,7 +582,9 @@ function loadState(): FinanceState {
   const fallback = createInitialState()
 
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_STORAGE_KEY)
     if (!raw) {
       return fallback
     }
@@ -409,6 +602,9 @@ function loadState(): FinanceState {
     return {
       accounts: parsed.accounts,
       transactions: parsed.transactions,
+      recurringPayments: Array.isArray(parsed.recurringPayments)
+        ? parsed.recurringPayments
+        : fallback.recurringPayments,
       profile: { ...fallback.profile, ...parsed.profile },
       preferences: { ...fallback.preferences, ...parsed.preferences },
     }
@@ -419,6 +615,9 @@ function loadState(): FinanceState {
 
 interface FinanceContextValue extends FinanceState {
   addTransaction: (input: NewTransaction) => void
+  addRecurringPayment: (input: NewRecurringPayment) => void
+  deleteRecurringPayment: (id: string) => void
+  recordRecurringPayment: (id: string) => void
   addAccount: (input: AccountInput) => void
   updateAccount: (id: string, input: AccountInput) => void
   deleteAccount: (id: string) => void
@@ -473,6 +672,108 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  const addRecurringPayment = useCallback((input: NewRecurringPayment) => {
+    const amount = roundMoney(Math.abs(input.amount))
+
+    setState((current) => {
+      if (!current.accounts.some((account) => account.id === input.accountId)) {
+        return current
+      }
+
+      const payment: RecurringPayment = {
+        id: makeId("rec"),
+        name: input.name.trim(),
+        amount,
+        accountId: input.accountId,
+        category:
+          input.kind === "debt"
+            ? "Debt"
+            : input.kind === "savings"
+              ? "Savings"
+              : input.category,
+        kind: input.kind,
+        targetAccountId:
+          input.kind === "regular" ? undefined : input.targetAccountId,
+        frequency: input.frequency,
+        nextDate: input.nextDate,
+      }
+
+      return {
+        ...current,
+        recurringPayments: [...current.recurringPayments, payment],
+      }
+    })
+  }, [])
+
+  const deleteRecurringPayment = useCallback((id: string) => {
+    setState((current) => ({
+      ...current,
+      recurringPayments: current.recurringPayments.filter(
+        (payment) => payment.id !== id
+      ),
+    }))
+  }, [])
+
+  const recordRecurringPayment = useCallback((id: string) => {
+    setState((current) => {
+      const payment = current.recurringPayments.find((item) => item.id === id)
+      if (!payment) {
+        return current
+      }
+      if (!current.accounts.some((account) => account.id === payment.accountId)) {
+        return current
+      }
+
+      const amount = roundMoney(Math.abs(payment.amount))
+      const todayKey = toDateKey(new Date())
+      const targetId =
+        payment.kind === "regular" ? undefined : payment.targetAccountId
+      const movesToTarget =
+        targetId !== undefined &&
+        targetId !== payment.accountId &&
+        current.accounts.some((account) => account.id === targetId)
+
+      const transaction: Transaction = {
+        id: makeId("txn"),
+        accountId: payment.accountId,
+        name: payment.name,
+        category: payment.category,
+        type: "expense",
+        amount,
+        date: todayKey,
+      }
+
+      return {
+        ...current,
+        accounts: current.accounts.map((account) => {
+          if (account.id === payment.accountId) {
+            return {
+              ...account,
+              balance: roundMoney(account.balance - amount),
+            }
+          }
+          if (movesToTarget && account.id === targetId) {
+            return {
+              ...account,
+              balance: roundMoney(account.balance + amount),
+            }
+          }
+          return account
+        }),
+        transactions: [transaction, ...current.transactions],
+        recurringPayments: current.recurringPayments.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                lastPaidDate: todayKey,
+                nextDate: advanceDateKey(item.nextDate, item.frequency),
+              }
+            : item
+        ),
+      }
+    })
+  }, [])
+
   const addAccount = useCallback((input: AccountInput) => {
     const account: Account = {
       id: makeId("acc"),
@@ -513,6 +814,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       transactions: current.transactions.filter(
         (transaction) => transaction.accountId !== id
       ),
+      recurringPayments: current.recurringPayments.filter(
+        (payment) =>
+          payment.accountId !== id && payment.targetAccountId !== id
+      ),
     }))
   }, [])
 
@@ -538,6 +843,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     () => ({
       ...state,
       addTransaction,
+      addRecurringPayment,
+      deleteRecurringPayment,
+      recordRecurringPayment,
       addAccount,
       updateAccount,
       deleteAccount,
@@ -548,6 +856,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [
       state,
       addTransaction,
+      addRecurringPayment,
+      deleteRecurringPayment,
+      recordRecurringPayment,
       addAccount,
       updateAccount,
       deleteAccount,
