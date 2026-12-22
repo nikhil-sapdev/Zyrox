@@ -62,7 +62,9 @@ export function TransactionRow({
           "shrink-0 text-sm font-semibold tabular-nums",
           isIncome
             ? "text-emerald-600 dark:text-emerald-400"
-            : "text-foreground"
+            : isTransfer
+              ? "text-foreground"
+              : "text-red-600 dark:text-red-400"
         )}
       >
         {isIncome ? "+" : isTransfer ? "" : "−"}

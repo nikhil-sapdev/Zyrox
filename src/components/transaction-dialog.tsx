@@ -27,11 +27,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
+  SUB_CATEGORIES,
+  SUB_CATEGORY_ITEMS,
   accountLabel,
   formatAmount,
   toDateKey,
   useFinance,
   type Category,
+  type SubCategory,
   type Transaction,
   type TransactionType,
 } from "@/lib/finance"
@@ -77,6 +80,9 @@ export function TransactionForm({
   )
   const [toAccountId, setToAccountId] = useState(
     transaction?.toAccountId ?? ""
+  )
+  const [subCategory, setSubCategory] = useState<SubCategory>(
+    transaction?.subCategory ?? "Need"
   )
   const [date, setDate] = useState(
     transaction?.date ?? toDateKey(new Date())
@@ -136,6 +142,7 @@ export function TransactionForm({
       category,
       accountId,
       toAccountId: isTransfer ? toAccountId : undefined,
+      subCategory: type === "expense" ? subCategory : undefined,
       date,
     }
 
@@ -347,6 +354,37 @@ export function TransactionForm({
             </SelectContent>
           </Select>
         </Field>
+
+        {type === "expense" && (
+          <Field>
+            <FieldLabel htmlFor="txn-sub-category">Sub-category</FieldLabel>
+            <Select
+              items={SUB_CATEGORY_ITEMS}
+              value={subCategory}
+              onValueChange={(value) => {
+                if (
+                  typeof value === "string" &&
+                  (SUB_CATEGORIES as readonly string[]).includes(value)
+                ) {
+                  setSubCategory(value as SubCategory)
+                }
+              }}
+            >
+              <SelectTrigger id="txn-sub-category" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {SUB_CATEGORY_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
 
         <Field data-invalid={Boolean(errors.date)}>
           <FieldLabel htmlFor="txn-date">Date</FieldLabel>

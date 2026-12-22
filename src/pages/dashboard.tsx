@@ -194,6 +194,24 @@ export function Dashboard({
   const firstName = profile.name.trim().split(/\s+/)[0] || "there"
   const hasAccounts = accounts.length > 0
 
+  const netWorthText = formatAmount(netWorth, currency, {
+    from: defaultCurrency,
+    hide: hideBalances,
+  })
+  const netWorthLength = netWorthText.length
+  const netWorthSizeClass =
+    netWorthLength <= 10
+      ? "text-[3.4rem] sm:text-6xl"
+      : netWorthLength <= 12
+        ? "text-[2.9rem] sm:text-5xl"
+        : netWorthLength <= 14
+          ? "text-[2.4rem] sm:text-4xl"
+          : netWorthLength <= 17
+            ? "text-[2rem] sm:text-3xl"
+            : netWorthLength <= 20
+              ? "text-[1.7rem] sm:text-2xl"
+              : "text-[1.4rem] sm:text-xl"
+
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -274,7 +292,8 @@ export function Dashboard({
             <div className="flex flex-col gap-2">
               <p
                 className={cn(
-                  "font-heading text-[3.4rem] leading-[0.95] font-semibold tracking-tight tabular-nums sm:text-6xl",
+                  "font-heading leading-[0.95] font-semibold tracking-tight break-words tabular-nums",
+                  netWorthSizeClass,
                   netWorth < 0
                     ? "text-red-400 dark:text-red-600"
                     : netWorth > 0
@@ -282,7 +301,7 @@ export function Dashboard({
                       : ""
                 )}
               >
-                {formatAmount(netWorth, currency, { from: defaultCurrency, hide: hideBalances })}
+                {netWorthText}
               </p>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                 <span className="text-primary-foreground/70">Net this month</span>

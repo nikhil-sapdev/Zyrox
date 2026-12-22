@@ -1,6 +1,14 @@
 import { useState } from "react"
 import { PlusIcon, ReceiptTextIcon, Trash2Icon } from "lucide-react"
-import { Area, AreaChart, CartesianGrid, XAxis } from "recharts"
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  XAxis,
+} from "recharts"
 import { toast } from "sonner"
 
 import { TransactionDialog } from "@/components/transaction-dialog"
@@ -69,6 +77,28 @@ const cashflowConfig = {
   income: { label: "Income", color: "#10b981" },
   expense: { label: "Expense", color: "#ef4444" },
 } satisfies ChartConfig
+
+const subCategoryConfig = {
+  need: { label: "Need", color: "#3b82f6" },
+  want: { label: "Want", color: "#f59e0b" },
+  saving: { label: "Saving", color: "#10b981" },
+  unspecified: { label: "Unspecified", color: "#94a3b8" },
+} satisfies ChartConfig
+
+type SubCategoryKey = keyof typeof subCategoryConfig
+
+function subCategoryKey(subCategory?: string): SubCategoryKey {
+  if (subCategory === "Need") {
+    return "need"
+  }
+  if (subCategory === "Want") {
+    return "want"
+  }
+  if (subCategory === "Saving") {
+    return "saving"
+  }
+  return "unspecified"
+}
 
 const monthShort = new Intl.DateTimeFormat("en-US", { month: "short" })
 
@@ -178,6 +208,28 @@ export function Reports({
         Math.round((recurring.expense + averageMonthlyExpense) * 100) / 100,
     }
   })
+
+  const subCategoryTotalsMap: Record<SubCategoryKey, number> = {
+    need: 0,
+    want: 0,
+    saving: 0,
+    unspecified: 0,
+  }
+  for (const item of transactions) {
+    if (item.type === "expense") {
+      subCategoryTotalsMap[subCategoryKey(item.subCategory)] += item.amount
+    }
+  }
+  const subCategoryTotals = (Object.keys(subCategoryTotalsMap) as SubCategoryKey[])
+    .map((key) => ({
+      key,
+      value: Math.round(subCategoryTotalsMap[key] * 100) / 100,
+    }))
+    .filter((item) => item.value > 0)
+  const subCategoryTotal = subCategoryTotals.reduce(
+    (sum, item) => sum + item.value,
+    0
+  )
 
   const renderCashflowTooltip = (value: unknown, name: unknown) => (
     <div className="flex w-full items-center justify-between gap-4">
@@ -478,6 +530,117 @@ export function Reports({
           </CardContent>
         </Card>
       </div>
+
+      <Card className="[--card-spacing:--spacing(5)]">
+        <CardHeader>
+          <div className="flex flex-col gap-1">
+            <CardTitle>Spending by sub-category</CardTitle>
+            <CardDescription>
+              How your recorded expenses split across Need, Want and Saving.
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {subCategoryTotal === 0 ? (
+            <Empty className="border border-dashed border-border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <ReceiptTextIcon />
+                </EmptyMedia>
+                <EmptyTitle>No expenses yet</EmptyTitle>
+                <EmptyDescription>
+                  Add an expense with a sub-category to see this chart.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <div className="grid gap-6 sm:grid-cols-2 sm:items-center">
+              <ChartContainer
+                config={subCategoryConfig}
+                className="mx-auto h-[280px] w-full max-w-[300px] [&_.recharts-pie-label-text]:fill-muted-foreground [&_.recharts-surface]:overflow-visible"
+              >
+                <PieChart>
+                  <ChartTooltip
+                    content={
+                      <ChartTooltipContent
+                        hideLabel
+                        formatter={(value, name) => {
+                          const key = String(name).toLowerCase() as SubCategoryKey
+                          return (
+                            <div className="flex w-full items-center justify-between gap-4">
+                              <span className="text-muted-foreground">
+                                {subCategoryConfig[key]?.label ?? name}
+                              </span>
+                              <span className="font-mono font-medium text-foreground tabular-nums">
+                                {formatAmount(Number(value), currency, {
+                                  from: defaultCurrency,
+                                  hide: hideBalances,
+                                })}
+                              </span>
+                            </div>
+                          )
+                        }}
+                      />
+                    }
+                  />
+                  <Pie
+                    data={subCategoryTotals}
+                    dataKey="value"
+                    nameKey="key"
+                    outerRadius={80}
+                    strokeWidth={2}
+                    label={(props) => {
+                      const key = String(props.name) as SubCategoryKey
+                      const label = subCategoryConfig[key]?.label ?? String(props.name)
+                      const percent = Math.round((props.percent ?? 0) * 100)
+                      return `${label} ${percent}%`
+                    }}
+                  >
+                    {subCategoryTotals.map((item) => (
+                      <Cell
+                        key={item.key}
+                        fill={`var(--color-${item.key})`}
+                      />
+                    ))}
+                  </Pie>
+                </PieChart>
+              </ChartContainer>
+              <div className="flex flex-col gap-3">
+                {subCategoryTotals.map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between gap-4"
+                  >
+                    <span className="flex items-center gap-2 text-sm">
+                      <span
+                        aria-hidden="true"
+                        className="size-2.5 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: subCategoryConfig[item.key].color,
+                        }}
+                      />
+                      <span className="font-medium">
+                        {subCategoryConfig[item.key].label}
+                      </span>
+                    </span>
+                    <span className="text-right text-sm tabular-nums">
+                      <span className="font-semibold">
+                        {formatAmount(item.value, currency, {
+                          from: defaultCurrency,
+                          hide: hideBalances,
+                        })}
+                      </span>
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {Math.round((item.value / subCategoryTotal) * 100)}%
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card className="[--card-spacing:--spacing(5)]">
         <CardHeader>

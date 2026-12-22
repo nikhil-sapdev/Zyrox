@@ -117,6 +117,7 @@ export function Settings() {
     const next = value[0]
     if (next === "light" || next === "dark" || next === "system") {
       setTheme(next)
+      updatePreferences({ theme: next })
     }
   }
 
@@ -134,6 +135,7 @@ export function Settings() {
   const handleReset = () => {
     resetData()
     setTheme("light")
+    updatePreferences({ theme: "light" })
     toast.success("Demo data restored")
     setResetOpen(false)
   }

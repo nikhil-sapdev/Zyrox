@@ -23,6 +23,8 @@ import {
   FREQUENCY_LABELS,
   RECURRING_KINDS,
   RECURRING_KIND_ITEMS,
+  SUB_CATEGORIES,
+  SUB_CATEGORY_ITEMS,
   accountLabel,
   formatAmount,
   lastDateFromRemaining,
@@ -32,6 +34,7 @@ import {
   type RecurringFrequency,
   type RecurringKind,
   type RecurringPayment,
+  type SubCategory,
 } from "@/lib/finance"
 
 interface FormErrors {
@@ -83,6 +86,9 @@ export function RecurringPaymentForm({
   )
   const [kind, setKind] = useState<RecurringKind>(
     payment?.kind ?? "regular"
+  )
+  const [subCategory, setSubCategory] = useState<SubCategory>(
+    payment?.subCategory ?? "Need"
   )
   const [targetAccountId, setTargetAccountId] = useState(
     payment?.targetAccountId ?? ""
@@ -229,6 +235,7 @@ export function RecurringPaymentForm({
       accountId,
       category,
       kind,
+      subCategory: kind === "income" ? undefined : subCategory,
       targetAccountId:
         kind === "debt" || kind === "savings" || kind === "income"
           ? targetAccountId || undefined
@@ -548,6 +555,37 @@ export function RecurringPaymentForm({
               <SelectContent>
                 <SelectGroup>
                   {categoryItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+
+        {kind !== "income" && (
+          <Field>
+            <FieldLabel htmlFor="rec-sub-category">Sub-category</FieldLabel>
+            <Select
+              items={SUB_CATEGORY_ITEMS}
+              value={subCategory}
+              onValueChange={(value) => {
+                if (
+                  typeof value === "string" &&
+                  (SUB_CATEGORIES as readonly string[]).includes(value)
+                ) {
+                  setSubCategory(value as SubCategory)
+                }
+              }}
+            >
+              <SelectTrigger id="rec-sub-category" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {SUB_CATEGORY_ITEMS.map((item) => (
                     <SelectItem key={item.value} value={item.value}>
                       {item.label}
                     </SelectItem>

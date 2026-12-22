@@ -187,9 +187,7 @@ function AccountForm({
             <FieldLabel htmlFor="account-balance">Current balance</FieldLabel>
             <Input
               id="account-balance"
-              type="number"
-              inputMode="decimal"
-              step="0.01"
+              type="text"
               value={balance}
               onChange={(event) => setBalance(event.target.value)}
               placeholder="0.00"

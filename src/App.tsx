@@ -139,7 +139,8 @@ function AppContent() {
   const systemPrefersDark = useMediaQuery("(prefers-color-scheme: dark)")
   const { canInstall, promptInstall } = usePwaInstall()
   const { checking: checkingUpdate, checkForUpdate } = useAppUpdate()
-  const { pendingCloudReplace, resolveCloudReplace } = useFinance()
+  const { pendingCloudReplace, resolveCloudReplace, preferences, updatePreferences } =
+    useFinance()
 
   const isDark =
     theme === "dark" || (theme === "system" && systemPrefersDark)
@@ -151,6 +152,10 @@ function AppContent() {
       window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`)
     }
   }, [])
+
+  useEffect(() => {
+    setTheme(preferences.theme)
+  }, [preferences.theme, setTheme])
 
   useEffect(() => {
     if (!navOpen) {
@@ -184,7 +189,9 @@ function AppContent() {
   }
 
   const toggleTheme = () => {
-    setTheme(isDark ? "light" : "dark")
+    const next = isDark ? "light" : "dark"
+    setTheme(next)
+    updatePreferences({ theme: next })
   }
 
   const sections: NavSection[] = [

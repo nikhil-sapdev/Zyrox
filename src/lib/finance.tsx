@@ -23,6 +23,31 @@ export interface AccountTypeDef {
 
 export type TransactionType = "income" | "expense" | "transfer"
 
+export type SubCategory = "Need" | "Want" | "Saving"
+
+export const SUB_CATEGORIES = ["Need", "Want", "Saving"] as const
+
+export const SUB_CATEGORY_ITEMS = SUB_CATEGORIES.map((value) => ({
+  value,
+  label: value,
+}))
+
+export type ThemePreference = "light" | "dark" | "system"
+
+const THEME_PREFERENCE_KEY = "zyrox-theme"
+
+function readLocalTheme(): ThemePreference {
+  try {
+    const stored = localStorage.getItem(THEME_PREFERENCE_KEY)
+    if (stored === "light" || stored === "dark" || stored === "system") {
+      return stored
+    }
+  } catch {
+    // Storage can be blocked. Use the default theme.
+  }
+  return "light"
+}
+
 export const DEFAULT_CATEGORIES = [
   "Food",
   "Home",
@@ -138,6 +163,7 @@ export interface Transaction {
   type: TransactionType
   amount: number
   date: string
+  subCategory?: SubCategory
   recurringId?: string
 }
 
@@ -148,6 +174,7 @@ export interface RecurringPayment {
   accountId: string
   category: Category
   kind: RecurringKind
+  subCategory?: SubCategory
   targetAccountId?: string
   frequency: RecurringFrequency
   nextDate: string
@@ -161,6 +188,7 @@ export interface NewRecurringPayment {
   accountId: string
   category: Category
   kind: RecurringKind
+  subCategory?: SubCategory
   targetAccountId?: string
   frequency: RecurringFrequency
   nextDate: string
@@ -184,6 +212,7 @@ export interface Preferences {
   weeklySummary: boolean
   currency: CurrencyCode
   defaultCurrency: CurrencyCode
+  theme: ThemePreference
 }
 
 export interface FinanceState {
@@ -205,6 +234,7 @@ export interface NewTransaction {
   amount: number
   accountId: string
   toAccountId?: string
+  subCategory?: SubCategory
 }
 
 export interface NewTransactionInput extends NewTransaction {
@@ -254,6 +284,23 @@ export const BUDGET_GROUPS: {
 
 const STORAGE_KEY = "zyrox:data:v1"
 const LEGACY_STORAGE_KEY = "pennant:data:v1"
+const SYNC_MARKER_PREFIX = "zyrox:synced:"
+
+function readSyncMarker(uid: string): string {
+  try {
+    return localStorage.getItem(SYNC_MARKER_PREFIX + uid) ?? ""
+  } catch {
+    return ""
+  }
+}
+
+function writeSyncMarker(uid: string, payload: string) {
+  try {
+    localStorage.setItem(SYNC_MARKER_PREFIX + uid, payload)
+  } catch {
+    // Storage can be full or blocked. Sync still works for this session.
+  }
+}
 
 export function toDateKey(date: Date): string {
   const year = date.getFullYear()
@@ -661,6 +708,7 @@ export function createInitialState(): FinanceState {
       weeklySummary: true,
       currency: "USD",
       defaultCurrency: "USD",
+      theme: "light",
     },
     accountTypes: DEFAULT_ACCOUNT_TYPES.map((type) => ({ ...type })),
     monthlyBudget: MONTHLY_BUDGET,
@@ -683,6 +731,7 @@ export function createEmptyState(): FinanceState {
       weeklySummary: true,
       currency: "USD",
       defaultCurrency: "USD",
+      theme: readLocalTheme(),
     },
     accountTypes: DEFAULT_ACCOUNT_TYPES.map((type) => ({ ...type })),
     monthlyBudget: MONTHLY_BUDGET,
@@ -784,6 +833,9 @@ function parseTransaction(raw: unknown): Transaction | null {
     type: raw.type,
     amount: roundMoney(amount),
     date: raw.date,
+    subCategory: SUB_CATEGORIES.includes(raw.subCategory as SubCategory)
+      ? (raw.subCategory as SubCategory)
+      : undefined,
     recurringId:
       typeof raw.recurringId === "string" && raw.recurringId
         ? raw.recurringId
@@ -837,6 +889,9 @@ function parseRecurringPayment(raw: unknown): RecurringPayment | null {
     accountId: raw.accountId,
     category: raw.category.trim(),
     kind: raw.kind as RecurringKind,
+    subCategory: SUB_CATEGORIES.includes(raw.subCategory as SubCategory)
+      ? (raw.subCategory as SubCategory)
+      : undefined,
     targetAccountId:
       typeof raw.targetAccountId === "string" && raw.targetAccountId
         ? raw.targetAccountId
@@ -1025,6 +1080,12 @@ function parseState(raw: unknown): FinanceState | null {
       )
         ? (preferences.defaultCurrency as CurrencyCode)
         : "USD",
+      theme:
+        preferences.theme === "light" ||
+        preferences.theme === "dark" ||
+        preferences.theme === "system"
+          ? preferences.theme
+          : readLocalTheme(),
     },
     accountTypes,
     monthlyBudget,
@@ -1100,6 +1161,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const cloudStatus: CloudStatus = cloudUser ? syncState : "signed-out"
   const stateRef = useRef(state)
   const lastSyncedRef = useRef("")
+  const signInActionRef = useRef(false)
 
   useEffect(() => {
     stateRef.current = state
@@ -1155,17 +1217,46 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         if (cancelled) {
           return
         }
+        const local = stateRef.current
+        const localPayload = JSON.stringify(local)
         const parsed = cloud ? parseState(cloud) : null
-        if (parsed) {
-          // Ask before replacing local data.
-          setPendingCloudReplaceState(parsed)
-        } else {
-          const upload = stateRef.current
-          lastSyncedRef.current = JSON.stringify(upload)
-          await mod.saveCloudState(cloudUser.uid, upload)
+        const cloudPayload = parsed ? JSON.stringify(parsed) : ""
+        const askOnConflict = signInActionRef.current
+        signInActionRef.current = false
+
+        if (!parsed) {
+          lastSyncedRef.current = localPayload
+          await mod.saveCloudState(cloudUser.uid, local)
           if (cancelled) {
             return
           }
+          writeSyncMarker(cloudUser.uid, localPayload)
+          setSyncedUid(cloudUser.uid)
+          setSyncState("synced")
+        } else if (cloudPayload === localPayload) {
+          // Local and cloud data are the same. No prompt is needed.
+          lastSyncedRef.current = localPayload
+          writeSyncMarker(cloudUser.uid, localPayload)
+          setSyncedUid(cloudUser.uid)
+          setSyncState("synced")
+        } else if (askOnConflict) {
+          // Ask before replacing local data after a sign in.
+          setPendingCloudReplaceState(parsed)
+        } else if (readSyncMarker(cloudUser.uid) === localPayload) {
+          // This browser has no unsynced local changes. Take the cloud data.
+          lastSyncedRef.current = cloudPayload
+          writeSyncMarker(cloudUser.uid, cloudPayload)
+          setState(parsed)
+          setSyncedUid(cloudUser.uid)
+          setSyncState("synced")
+        } else {
+          // Local changes are not in the cloud yet. Upload them.
+          lastSyncedRef.current = localPayload
+          await mod.saveCloudState(cloudUser.uid, local)
+          if (cancelled) {
+            return
+          }
+          writeSyncMarker(cloudUser.uid, localPayload)
           setSyncedUid(cloudUser.uid)
           setSyncState("synced")
         }
@@ -1196,7 +1287,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setSyncState("syncing")
       void import("./firebase")
         .then((mod) => mod.saveCloudState(cloudUser.uid, stateRef.current))
-        .then(() => setSyncState("synced"))
+        .then(() => {
+          writeSyncMarker(cloudUser.uid, payload)
+          setSyncState("synced")
+        })
         .catch(() => setSyncState("error"))
     }, 1000)
     return () => window.clearTimeout(timer)
@@ -1233,6 +1327,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         type: input.type,
         amount,
         date,
+        subCategory:
+          input.type === "expense" ? input.subCategory : undefined,
       }
 
       return {
@@ -1282,6 +1378,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           category: input.category,
           type: input.type,
           amount,
+          subCategory: input.type === "expense" ? input.subCategory : undefined,
           date:
             input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date)
               ? input.date
@@ -1348,6 +1445,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         accountId: input.accountId,
         category,
         kind: input.kind,
+        subCategory: input.kind === "income" ? undefined : input.subCategory,
         targetAccountId:
           input.kind === "debt" ||
           input.kind === "savings" ||
@@ -1477,6 +1575,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         category: payment.category,
         type: isIncome ? "income" : "expense",
         amount,
+        subCategory: isIncome ? undefined : payment.subCategory,
         date: todayKey,
         recurringId: payment.id,
       }
@@ -1772,7 +1871,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     const mod = await import("./firebase")
-    await mod.signInWithEmail(email.trim(), password)
+    signInActionRef.current = true
+    try {
+      await mod.signInWithEmail(email.trim(), password)
+    } catch (error) {
+      signInActionRef.current = false
+      throw error
+    }
   }, [])
 
   const signUp = useCallback(
@@ -1806,12 +1911,16 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         return
       }
       if (accept) {
-        lastSyncedRef.current = JSON.stringify(pending)
+        const payload = JSON.stringify(pending)
+        lastSyncedRef.current = payload
+        writeSyncMarker(cloudUser.uid, payload)
         setState(pending)
       } else {
         // Keep local data and push it to the cloud so they stay in sync.
         const local = stateRef.current
-        lastSyncedRef.current = JSON.stringify(local)
+        const payload = JSON.stringify(local)
+        lastSyncedRef.current = payload
+        writeSyncMarker(cloudUser.uid, payload)
         void import("./firebase")
           .then((mod) => mod.saveCloudState(cloudUser.uid, local))
           .catch(() => setSyncState("error"))
