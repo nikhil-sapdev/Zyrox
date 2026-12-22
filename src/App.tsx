@@ -5,6 +5,7 @@ import {
   MenuIcon,
   MoonIcon,
   ReceiptTextIcon,
+  RefreshCwIcon,
   Repeat2Icon,
   SettingsIcon,
   SunIcon,
@@ -16,6 +17,7 @@ import { BrandMark } from "@/components/brand-mark"
 import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
 import { useTheme } from "@/components/theme-provider"
+import { useAppUpdate } from "@/hooks/use-app-update"
 import { useMediaQuery, usePwaInstall } from "@/hooks/use-pwa"
 import { FinanceProvider } from "@/lib/finance"
 import { cn } from "@/lib/utils"
@@ -37,6 +39,16 @@ interface NavItem {
 interface NavSection {
   title: string
   items: NavItem[]
+}
+
+const APP_VERSION = __APP_VERSION__
+
+function VersionBadge() {
+  return (
+    <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] leading-none font-medium text-muted-foreground">
+      v{APP_VERSION}
+    </span>
+  )
 }
 
 function SidebarNav({ sections }: { sections: NavSection[] }) {
@@ -88,6 +100,7 @@ function AppContent() {
   const { theme, setTheme } = useTheme()
   const systemPrefersDark = useMediaQuery("(prefers-color-scheme: dark)")
   const { canInstall, promptInstall } = usePwaInstall()
+  const { checking: checkingUpdate, checkForUpdate } = useAppUpdate()
 
   const isDark =
     theme === "dark" || (theme === "system" && systemPrefersDark)
@@ -203,6 +216,7 @@ function AppContent() {
           <span className="font-heading text-[1.5rem] leading-none font-semibold tracking-tight">
             Zyrox
           </span>
+          <VersionBadge />
         </button>
         <div className="flex-1 overflow-y-auto">
           <SidebarNav sections={sections} />
@@ -234,6 +248,7 @@ function AppContent() {
                 <span className="font-heading text-[1.5rem] leading-none font-semibold tracking-tight">
                   Zyrox
                 </span>
+                <VersionBadge />
               </button>
               <Button
                 variant="ghost"
@@ -265,9 +280,18 @@ function AppContent() {
               >
                 <MenuIcon />
               </Button>
-              <span className="font-heading text-[1.35rem] leading-none font-semibold tracking-tight">
-                Zyrox
-              </span>
+              <button
+                type="button"
+                onClick={() => goTo("dashboard")}
+                aria-label="Zyrox home"
+                className="flex items-center gap-2 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <BrandMark className="size-8 rounded-lg" />
+                <span className="font-heading text-[1.35rem] leading-none font-semibold tracking-tight">
+                  Zyrox
+                </span>
+                <VersionBadge />
+              </button>
             </div>
             <p className="hidden text-sm font-medium text-muted-foreground lg:block">
               {pageTitle[page]}
@@ -294,6 +318,17 @@ function AppContent() {
                 className="rounded-full"
               >
                 {isDark ? <SunIcon /> : <MoonIcon />}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                onClick={() => void checkForUpdate()}
+                disabled={checkingUpdate}
+                aria-label="Check for updates"
+                title="Check for updates"
+                className="rounded-full"
+              >
+                <RefreshCwIcon className={cn(checkingUpdate && "animate-spin")} />
               </Button>
               <Button
                 variant="ghost"
