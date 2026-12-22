@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 
 const WORKER_TIMEOUT_MS = 20000
@@ -49,6 +49,32 @@ function waitForNewWorker(
 
 export function useAppUpdate() {
   const [checking, setChecking] = useState(false)
+
+  // When a new service worker takes over in the background, reload once so the
+  // user sees the new version instead of the stale page. Skip the very first
+  // install (there was no previous controller).
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) {
+      return
+    }
+    const initialController = navigator.serviceWorker.controller
+    let refreshing = false
+
+    const onControllerChange = () => {
+      if (refreshing) {
+        return
+      }
+      if (initialController && navigator.serviceWorker.controller !== initialController) {
+        refreshing = true
+        window.location.reload()
+      }
+    }
+
+    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange)
+    return () => {
+      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange)
+    }
+  }, [])
 
   const checkForUpdate = useCallback(async () => {
     if (checking) {
