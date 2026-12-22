@@ -11,24 +11,45 @@ import {
   SettingsIcon,
   SunIcon,
   TagsIcon,
+  UserIcon,
   WalletCardsIcon,
   XIcon,
 } from "lucide-react"
 
 import { BrandMark } from "@/components/brand-mark"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Toaster } from "@/components/ui/sonner"
 import { useTheme } from "@/components/theme-provider"
 import { useAppUpdate } from "@/hooks/use-app-update"
 import { useMediaQuery, usePwaInstall } from "@/hooks/use-pwa"
-import { FinanceProvider } from "@/lib/finance"
+import { FinanceProvider, useFinance } from "@/lib/finance"
 import { cn } from "@/lib/utils"
 import { Accounts } from "@/pages/accounts"
 import { Categories } from "@/pages/categories"
 import { Dashboard } from "@/pages/dashboard"
 import { RecordExpenses, type RecordTab } from "@/pages/record-expenses"
+import { Profile } from "@/pages/profile"
 import { Reports } from "@/pages/reports"
 import { Settings } from "@/pages/settings"
+import { SignIn } from "@/pages/sign-in"
 
 type Page =
   | "dashboard"
@@ -37,6 +58,8 @@ type Page =
   | "record"
   | "customize"
   | "settings"
+  | "profile"
+  | "sign-in"
 
 interface NavItem {
   key: string
@@ -111,6 +134,7 @@ function AppContent() {
   const systemPrefersDark = useMediaQuery("(prefers-color-scheme: dark)")
   const { canInstall, promptInstall } = usePwaInstall()
   const { checking: checkingUpdate, checkForUpdate } = useAppUpdate()
+  const { pendingCloudReplace, resolveCloudReplace } = useFinance()
 
   const isDark =
     theme === "dark" || (theme === "system" && systemPrefersDark)
@@ -225,6 +249,8 @@ function AppContent() {
     record: "Record Expenses",
     customize: "Customize",
     settings: "Settings",
+    profile: "Profile",
+    "sign-in": "Sign in",
   }
 
   return (
@@ -361,19 +387,40 @@ function AppContent() {
               >
                 <RefreshCwIcon className={cn(checkingUpdate && "animate-spin")} />
               </Button>
-              <Button
-                variant="ghost"
-                size="icon-lg"
-                onClick={() => goTo("settings")}
-                aria-label="Settings"
-                title="Settings"
-                className={cn(
-                  "rounded-full",
-                  page === "settings" && "bg-muted text-foreground"
-                )}
-              >
-                <SettingsIcon />
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-lg"
+                      aria-label="Account menu"
+                      title="Account"
+                      className={cn(
+                        "rounded-full",
+                        (page === "profile" ||
+                          page === "settings" ||
+                          page === "sign-in") &&
+                          "bg-muted text-foreground"
+                      )}
+                    >
+                      <UserIcon />
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="min-w-44">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Account</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => goTo("profile")}>
+                      <UserIcon />
+                      Profile
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => goTo("settings")}>
+                      <SettingsIcon />
+                      Settings
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </header>
@@ -402,8 +449,42 @@ function AppContent() {
           )}
           {page === "customize" && <Categories />}
           {page === "settings" && <Settings />}
+          {page === "profile" && <Profile onSignIn={() => goTo("sign-in")} />}
+          {page === "sign-in" && (
+            <SignIn
+              onBack={() => goTo("profile")}
+              onDone={() => goTo("profile")}
+            />
+          )}
         </main>
       </div>
+
+      <AlertDialog
+        open={Boolean(pendingCloudReplace)}
+        onOpenChange={(open) => {
+          if (!open) {
+            resolveCloudReplace(false)
+          }
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Replace local data?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your cloud account already has data. Replace the data in this
+              browser with the cloud data?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => resolveCloudReplace(false)}>
+              Keep local
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => resolveCloudReplace(true)}>
+              Use cloud data
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Toaster position="top-center" />
     </>

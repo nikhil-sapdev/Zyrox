@@ -4,7 +4,6 @@ import {
   DownloadIcon,
   MonitorIcon,
   MoonIcon,
-  PencilIcon,
   RefreshCwIcon,
   ShieldCheckIcon,
   SunIcon,
@@ -16,7 +15,6 @@ import {
 import { toast } from "sonner"
 
 import { BrandMark } from "@/components/brand-mark"
-import { ProfileDialog } from "@/components/profile-dialog"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,7 +26,6 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -74,7 +71,6 @@ import { useOnlineStatus, usePwaInstall } from "@/hooks/use-pwa"
 import {
   CURRENCY_CODES,
   CURRENCY_ITEMS,
-  getInitials,
   toDateKey,
   useFinance,
   type CurrencyCode,
@@ -113,7 +109,6 @@ export function Settings() {
   const isOnline = useOnlineStatus()
   const importInputRef = useRef<HTMLInputElement>(null)
 
-  const [profileOpen, setProfileOpen] = useState(false)
   const [installHelpOpen, setInstallHelpOpen] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
   const [resetAllOpen, setResetAllOpen] = useState(false)
@@ -219,47 +214,6 @@ export function Settings() {
 
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="flex flex-col gap-5 lg:col-span-7">
-          <Card className="gap-0 overflow-hidden pt-0 [--card-spacing:--spacing(5)]">
-            <div className="relative h-24 overflow-hidden bg-primary">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-20 -right-10 size-56 rounded-full border border-primary-foreground/10"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-10 right-2 size-48 rounded-full border border-primary-foreground/10"
-              />
-              <span className="absolute right-5 bottom-4 font-heading text-2xl leading-none font-semibold tracking-tight text-primary-foreground/85">
-                Zyrox
-              </span>
-            </div>
-            <CardContent className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="flex items-end gap-4">
-                <Avatar className="-mt-16 size-20 ring-4 ring-card">
-                  <AvatarFallback className="bg-primary font-heading text-3xl font-semibold text-primary-foreground">
-                    {getInitials(profile.name)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex min-w-0 flex-col gap-0.5 pb-1">
-                  <p className="truncate font-heading text-2xl leading-tight font-semibold tracking-tight">
-                    {profile.name}
-                  </p>
-                  <p className="truncate text-sm text-muted-foreground">
-                    {profile.email}
-                  </p>
-                </div>
-              </div>
-              <Button
-                variant="outline"
-                onClick={() => setProfileOpen(true)}
-                className="w-fit self-start rounded-xl sm:self-end"
-              >
-                <PencilIcon data-icon="inline-start" />
-                Edit profile
-              </Button>
-            </CardContent>
-          </Card>
-
           <Card className="[--card-spacing:--spacing(5)]">
             <CardHeader>
               <CardTitle>Preferences</CardTitle>
@@ -475,8 +429,8 @@ export function Settings() {
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Your accounts and activity stay in this browser. Nothing is sent
-                to a server.
+                Your accounts and activity stay in this browser. If you sign
+                in from Profile, they also sync to your cloud account.
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -536,8 +490,6 @@ export function Settings() {
       <p className="text-center text-xs text-muted-foreground">
         Zyrox · Private by design · Works offline
       </p>
-
-      <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} />
 
       <Dialog open={installHelpOpen} onOpenChange={setInstallHelpOpen}>
         <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md">

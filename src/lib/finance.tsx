@@ -4,9 +4,15 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react"
+
+import type { CloudUser } from "./firebase"
+import { isFirebaseConfigured } from "./firebase-config"
+
+export type CloudStatus = "signed-out" | "syncing" | "synced" | "error"
 
 export type AccountType =
   | "checking"
@@ -848,6 +854,13 @@ interface FinanceContextValue extends FinanceState {
   resetData: () => void
   resetAllData: () => void
   importData: (raw: unknown) => boolean
+  cloudUser: CloudUser | null
+  cloudStatus: CloudStatus
+  pendingCloudReplace: FinanceState | null
+  resolveCloudReplace: (accept: boolean) => void
+  signIn: (email: string, password: string) => Promise<void>
+  signUp: (email: string, password: string, name: string) => Promise<void>
+  signOut: () => Promise<void>
 }
 
 const FinanceContext = createContext<FinanceContextValue | undefined>(
@@ -856,6 +869,22 @@ const FinanceContext = createContext<FinanceContextValue | undefined>(
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<FinanceState>(loadState)
+  const [cloudUser, setCloudUser] = useState<CloudUser | null>(null)
+  const [syncState, setSyncState] = useState<"syncing" | "synced" | "error">(
+    "syncing"
+  )
+  const [syncedUid, setSyncedUid] = useState<string | null>(null)
+  const [pendingCloudReplaceState, setPendingCloudReplaceState] = useState<
+    FinanceState | null
+  >(null)
+  const pendingCloudReplace = cloudUser ? pendingCloudReplaceState : null
+  const cloudStatus: CloudStatus = cloudUser ? syncState : "signed-out"
+  const stateRef = useRef(state)
+  const lastSyncedRef = useRef("")
+
+  useEffect(() => {
+    stateRef.current = state
+  }, [state])
 
   useEffect(() => {
     try {
@@ -864,6 +893,95 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       // Storage can be full or blocked. The app still works for this session.
     }
   }, [state])
+
+  // Watch the Firebase sign in state. Firebase loads only when configured.
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      return undefined
+    }
+    let active = true
+    let unsubscribe: (() => void) | undefined
+    void import("./firebase").then((mod) => {
+      if (!active) {
+        return
+      }
+      unsubscribe = mod.watchAuth((user) => {
+        if (active) {
+          setCloudUser(user)
+        }
+      })
+    })
+    return () => {
+      active = false
+      unsubscribe?.()
+    }
+  }, [])
+
+  // On sign in, load the cloud data. If the account already has data, ask
+  // the user before it replaces the data in this browser. If the account
+  // has no data yet, upload the data in this browser.
+  useEffect(() => {
+    if (!cloudUser) {
+      lastSyncedRef.current = ""
+      return undefined
+    }
+
+    let cancelled = false
+
+    void (async () => {
+      setSyncState("syncing")
+      try {
+        const mod = await import("./firebase")
+        const cloud = await mod.loadCloudState(cloudUser.uid)
+        if (cancelled) {
+          return
+        }
+        const parsed = cloud ? parseState(cloud) : null
+        if (parsed) {
+          // Ask before replacing local data.
+          setPendingCloudReplaceState(parsed)
+        } else {
+          const upload = stateRef.current
+          lastSyncedRef.current = JSON.stringify(upload)
+          await mod.saveCloudState(cloudUser.uid, upload)
+          if (cancelled) {
+            return
+          }
+          setSyncedUid(cloudUser.uid)
+          setSyncState("synced")
+        }
+      } catch {
+        if (!cancelled) {
+          setSyncedUid(null)
+          setSyncState("error")
+        }
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [cloudUser])
+
+  // Save local changes to the cloud while signed in.
+  useEffect(() => {
+    if (!cloudUser || syncedUid !== cloudUser.uid) {
+      return undefined
+    }
+    const timer = window.setTimeout(() => {
+      const payload = JSON.stringify(stateRef.current)
+      if (payload === lastSyncedRef.current) {
+        return
+      }
+      lastSyncedRef.current = payload
+      setSyncState("syncing")
+      void import("./firebase")
+        .then((mod) => mod.saveCloudState(cloudUser.uid, stateRef.current))
+        .then(() => setSyncState("synced"))
+        .catch(() => setSyncState("error"))
+    }, 1000)
+    return () => window.clearTimeout(timer)
+  }, [state, cloudUser, syncedUid])
 
   const addTransaction = useCallback((input: NewTransaction) => {
     const amount = roundMoney(Math.abs(input.amount))
@@ -1204,6 +1322,59 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     return true
   }, [])
 
+  const signIn = useCallback(async (email: string, password: string) => {
+    const mod = await import("./firebase")
+    await mod.signInWithEmail(email.trim(), password)
+  }, [])
+
+  const signUp = useCallback(
+    async (email: string, password: string, name: string) => {
+      const mod = await import("./firebase")
+      const user = await mod.signUpWithEmail(
+        email.trim(),
+        password,
+        name.trim()
+      )
+      setState((current) => ({
+        ...current,
+        profile: {
+          name: name.trim() || current.profile.name,
+          email: user.email || current.profile.email,
+        },
+      }))
+    },
+    []
+  )
+
+  const signOut = useCallback(async () => {
+    const mod = await import("./firebase")
+    await mod.signOutCloud()
+  }, [])
+
+  const resolveCloudReplace = useCallback(
+    (accept: boolean) => {
+      const pending = pendingCloudReplace
+      if (!pending || !cloudUser) {
+        return
+      }
+      if (accept) {
+        lastSyncedRef.current = JSON.stringify(pending)
+        setState(pending)
+      } else {
+        // Keep local data and push it to the cloud so they stay in sync.
+        const local = stateRef.current
+        lastSyncedRef.current = JSON.stringify(local)
+        void import("./firebase")
+          .then((mod) => mod.saveCloudState(cloudUser.uid, local))
+          .catch(() => setSyncState("error"))
+      }
+      setPendingCloudReplaceState(null)
+      setSyncedUid(cloudUser.uid)
+      setSyncState("synced")
+    },
+    [pendingCloudReplace, cloudUser]
+  )
+
   const value = useMemo<FinanceContextValue>(
     () => ({
       ...state,
@@ -1223,6 +1394,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       resetData,
       resetAllData,
       importData,
+      cloudUser,
+      cloudStatus,
+      pendingCloudReplace,
+      resolveCloudReplace,
+      signIn,
+      signUp,
+      signOut,
     }),
     [
       state,
@@ -1242,6 +1420,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       resetData,
       resetAllData,
       importData,
+      cloudUser,
+      cloudStatus,
+      pendingCloudReplace,
+      resolveCloudReplace,
+      signIn,
+      signUp,
+      signOut,
     ]
   )
 

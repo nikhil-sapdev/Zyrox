@@ -60,7 +60,7 @@ function ProfileForm({ onDone }: { onDone: () => void }) {
       <DialogHeader>
         <DialogTitle>Edit profile</DialogTitle>
         <DialogDescription>
-          Your name and email show on the Settings tab.
+          Your name and email show on the Profile page.
         </DialogDescription>
       </DialogHeader>
 
