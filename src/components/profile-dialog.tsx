@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
+import { CameraIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -18,31 +20,45 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { useFinance } from "@/lib/finance"
+import { getInitials, useFinance } from "@/lib/finance"
 
 interface FormErrors {
   name?: string
-  email?: string
 }
 
 function ProfileForm({ onDone }: { onDone: () => void }) {
   const { profile, updateProfile } = useFinance()
   const [name, setName] = useState(profile.name)
-  const [email, setEmail] = useState(profile.email)
+  const [photo, setPhoto] = useState(profile.photo ?? "")
   const [errors, setErrors] = useState<FormErrors>({})
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const handlePhotoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) {
+      return
+    }
+    if (!file.type.startsWith("image/")) {
+      toast.error("Choose an image file.")
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setPhoto(reader.result)
+      }
+    }
+    reader.readAsDataURL(file)
+  }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
     const nextErrors: FormErrors = {}
     const trimmedName = name.trim()
-    const trimmedEmail = email.trim()
 
     if (!trimmedName) {
       nextErrors.name = "Enter your name."
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      nextErrors.email = "Enter a valid email address."
     }
 
     setErrors(nextErrors)
@@ -50,7 +66,7 @@ function ProfileForm({ onDone }: { onDone: () => void }) {
       return
     }
 
-    updateProfile({ name: trimmedName, email: trimmedEmail })
+    updateProfile({ name: trimmedName, photo })
     toast.success("Profile updated")
     onDone()
   }
@@ -60,9 +76,48 @@ function ProfileForm({ onDone }: { onDone: () => void }) {
       <DialogHeader>
         <DialogTitle>Edit profile</DialogTitle>
         <DialogDescription>
-          Your name and email show on the Profile page.
+          Update your name and profile photo.
         </DialogDescription>
       </DialogHeader>
+
+      <div className="flex items-center gap-4">
+        <Avatar className="size-16">
+          {photo ? (
+            <AvatarImage src={photo} alt="Profile photo" />
+          ) : null}
+          <AvatarFallback className="bg-primary font-heading text-xl font-semibold text-primary-foreground">
+            {getInitials(name || profile.name)}
+          </AvatarFallback>
+        </Avatar>
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <CameraIcon data-icon="inline-start" />
+            Choose photo
+          </Button>
+          {photo && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setPhoto("")}
+            >
+              Remove photo
+            </Button>
+          )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handlePhotoChange}
+          />
+        </div>
+      </div>
 
       <FieldGroup>
         <Field data-invalid={Boolean(errors.name)}>
@@ -75,19 +130,6 @@ function ProfileForm({ onDone }: { onDone: () => void }) {
             aria-invalid={errors.name ? true : undefined}
           />
           {errors.name && <FieldError>{errors.name}</FieldError>}
-        </Field>
-
-        <Field data-invalid={Boolean(errors.email)}>
-          <FieldLabel htmlFor="profile-email">Email</FieldLabel>
-          <Input
-            id="profile-email"
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            autoComplete="email"
-            aria-invalid={errors.email ? true : undefined}
-          />
-          {errors.email && <FieldError>{errors.email}</FieldError>}
         </Field>
       </FieldGroup>
 

@@ -43,6 +43,7 @@ import { useMediaQuery, usePwaInstall } from "@/hooks/use-pwa"
 import { FinanceProvider, useFinance } from "@/lib/finance"
 import { cn } from "@/lib/utils"
 import { Accounts } from "@/pages/accounts"
+import { Budget } from "@/pages/budget"
 import { Categories } from "@/pages/categories"
 import { Dashboard } from "@/pages/dashboard"
 import { RecordExpenses, type RecordTab } from "@/pages/record-expenses"
@@ -57,6 +58,7 @@ type Page =
   | "reports"
   | "record"
   | "customize"
+  | "budget"
   | "settings"
   | "profile"
   | "sign-in"
@@ -238,6 +240,13 @@ function AppContent() {
           active: page === "customize",
           onSelect: () => goTo("customize"),
         },
+        {
+          key: "budget",
+          label: "Budget limits",
+          icon: WalletCardsIcon,
+          active: page === "budget",
+          onSelect: () => goTo("budget"),
+        },
       ],
     },
   ]
@@ -248,6 +257,7 @@ function AppContent() {
     reports: "Overview",
     record: "Record Expenses",
     customize: "Customize",
+    budget: "Budget limits",
     settings: "Settings",
     profile: "Profile",
     "sign-in": "Sign in",
@@ -448,6 +458,7 @@ function AppContent() {
             <RecordExpenses tab={recordTab} onTabChange={handleTabChange} />
           )}
           {page === "customize" && <Categories />}
+          {page === "budget" && <Budget />}
           {page === "settings" && <Settings />}
           {page === "profile" && <Profile onSignIn={() => goTo("sign-in")} />}
           {page === "sign-in" && (

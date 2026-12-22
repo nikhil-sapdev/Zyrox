@@ -37,8 +37,6 @@ import {
 import { Progress } from "@/components/ui/progress"
 import { TransactionRow } from "@/components/transaction-row"
 import {
-  BUDGET_GROUPS,
-  MONTHLY_BUDGET,
   formatAmount,
   formatSigned,
   getUpcomingOccurrences,
@@ -92,6 +90,8 @@ export function Dashboard({
     recurringPayments,
     profile,
     preferences,
+    monthlyBudget,
+    budgetGroups,
     recordRecurringPayment,
   } = useFinance()
   const { currency, hideBalances, weeklySummary } = preferences
@@ -149,13 +149,13 @@ export function Dashboard({
       ? Math.max(0, Math.round((monthNet / monthIncome) * 100))
       : 0
 
-  const budgetPercent = Math.round((monthSpending / MONTHLY_BUDGET) * 100)
-  const budgetRemaining = MONTHLY_BUDGET - monthSpending
+  const budgetPercent = Math.round((monthSpending / monthlyBudget) * 100)
+  const budgetRemaining = monthlyBudget - monthSpending
   const groupedCategories = new Set(
-    BUDGET_GROUPS.flatMap((group) => group.categories)
+    budgetGroups.flatMap((group) => group.categories)
   )
-  const budgetGroups = BUDGET_GROUPS.map((group, index) => {
-    const isLastGroup = index === BUDGET_GROUPS.length - 1
+  const budgetGroupsView = budgetGroups.map((group, index) => {
+    const isLastGroup = index === budgetGroups.length - 1
     return {
       ...group,
       spent: monthTransactions
@@ -471,7 +471,7 @@ export function Dashboard({
                 </span>
                 <span className="text-sm text-muted-foreground">
                   {budgetRemaining >= 0 ? "left" : "over"} of{" "}
-                  {formatAmount(MONTHLY_BUDGET, currency, { decimals: 0 })}
+                  {formatAmount(monthlyBudget, currency, { decimals: 0 })}
                 </span>
               </div>
               <Progress
@@ -481,7 +481,7 @@ export function Dashboard({
             </div>
 
             <div className="flex flex-col gap-3">
-              {budgetGroups.map((group) => {
+              {budgetGroupsView.map((group) => {
                 const used = Math.min(
                   100,
                   Math.round((group.spent / group.budget) * 100)

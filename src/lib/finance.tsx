@@ -39,6 +39,13 @@ export const DEFAULT_CATEGORIES = [
 
 export type Category = string
 
+export interface BudgetGroup {
+  name: string
+  categories: Category[]
+  budget: number
+  color: string
+}
+
 export const ACCOUNT_TYPES = [
   "checking",
   "savings",
@@ -166,6 +173,7 @@ export interface UpcomingOccurrence {
 export interface Profile {
   name: string
   email: string
+  photo?: string
 }
 
 export interface Preferences {
@@ -181,6 +189,8 @@ export interface FinanceState {
   categories: Category[]
   profile: Profile
   preferences: Preferences
+  monthlyBudget: number
+  budgetGroups: BudgetGroup[]
 }
 
 export interface NewTransaction {
@@ -576,12 +586,18 @@ export function createInitialState(): FinanceState {
     profile: {
       name: "Alex Morgan",
       email: "alex@example.com",
+      photo: "",
     },
     preferences: {
       hideBalances: false,
       weeklySummary: true,
       currency: "USD",
     },
+    monthlyBudget: MONTHLY_BUDGET,
+    budgetGroups: BUDGET_GROUPS.map((group) => ({
+      ...group,
+      categories: [...group.categories],
+    })),
   }
 }
 
@@ -591,12 +607,17 @@ export function createEmptyState(): FinanceState {
     transactions: [],
     recurringPayments: [],
     categories: [...DEFAULT_CATEGORIES],
-    profile: { name: "", email: "" },
+    profile: { name: "", email: "", photo: "" },
     preferences: {
       hideBalances: false,
       weeklySummary: true,
       currency: "USD",
     },
+    monthlyBudget: MONTHLY_BUDGET,
+    budgetGroups: BUDGET_GROUPS.map((group) => ({
+      ...group,
+      categories: [...group.categories],
+    })),
   }
 }
 
@@ -795,6 +816,51 @@ function parseState(raw: unknown): FinanceState | null {
   const profile = isRecord(source.profile) ? source.profile : {}
   const preferences = isRecord(source.preferences) ? source.preferences : {}
 
+  const monthlyBudget =
+    typeof source.monthlyBudget === "number" &&
+    Number.isFinite(source.monthlyBudget) &&
+    source.monthlyBudget > 0
+      ? source.monthlyBudget
+      : MONTHLY_BUDGET
+
+  const budgetGroups: BudgetGroup[] = []
+  if (Array.isArray(source.budgetGroups)) {
+    for (const item of source.budgetGroups) {
+      if (!isRecord(item)) {
+        continue
+      }
+      const name = typeof item.name === "string" ? item.name.trim() : ""
+      if (!name) {
+        continue
+      }
+      const categories = Array.isArray(item.categories)
+        ? item.categories
+            .filter((c): c is string => typeof c === "string")
+            .map((c) => c.trim())
+            .filter(Boolean)
+        : []
+      const budget =
+        typeof item.budget === "number" && Number.isFinite(item.budget) && item.budget >= 0
+          ? item.budget
+          : 0
+      const color =
+        typeof item.color === "string" && item.color.trim()
+          ? item.color.trim()
+          : "var(--chart-1)"
+      budgetGroups.push({ name, categories, budget, color })
+    }
+  }
+  if (budgetGroups.length === 0) {
+    BUDGET_GROUPS.forEach((group) =>
+      budgetGroups.push({
+        name: group.name,
+        categories: [...group.categories],
+        budget: group.budget,
+        color: group.color,
+      })
+    )
+  }
+
   return {
     accounts: validAccounts,
     transactions: validTransactions,
@@ -803,6 +869,7 @@ function parseState(raw: unknown): FinanceState | null {
     profile: {
       name: typeof profile.name === "string" ? profile.name.trim() : "",
       email: typeof profile.email === "string" ? profile.email.trim() : "",
+      photo: typeof profile.photo === "string" ? profile.photo : "",
     },
     preferences: {
       hideBalances:
@@ -817,6 +884,8 @@ function parseState(raw: unknown): FinanceState | null {
         ? (preferences.currency as CurrencyCode)
         : "USD",
     },
+    monthlyBudget,
+    budgetGroups,
   }
 }
 
@@ -846,11 +915,13 @@ interface FinanceContextValue extends FinanceState {
   addAccount: (input: AccountInput) => void
   updateAccount: (id: string, input: AccountInput) => void
   deleteAccount: (id: string) => void
-  updateProfile: (profile: Profile) => void
+  updateProfile: (profile: Partial<Profile>) => void
   updatePreferences: (patch: Partial<Preferences>) => void
   addCategory: (name: string) => void
   renameCategory: (oldName: string, newName: string) => void
   deleteCategory: (name: string) => void
+  updateMonthlyBudget: (value: number) => void
+  updateBudgetGroups: (groups: BudgetGroup[]) => void
   resetData: () => void
   resetAllData: () => void
   importData: (raw: unknown) => boolean
@@ -1218,10 +1289,23 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     }))
   }, [])
 
-  const updateProfile = useCallback((profile: Profile) => {
+  const updateProfile = useCallback((profile: Partial<Profile>) => {
     setState((current) => ({
       ...current,
-      profile: { name: profile.name.trim(), email: profile.email.trim() },
+      profile: {
+        name:
+          profile.name !== undefined
+            ? profile.name.trim()
+            : current.profile.name,
+        email:
+          profile.email !== undefined
+            ? profile.email.trim()
+            : current.profile.email,
+        photo:
+          profile.photo !== undefined
+            ? profile.photo
+            : current.profile.photo,
+      },
     }))
   }, [])
 
@@ -1230,6 +1314,17 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       ...current,
       preferences: { ...current.preferences, ...patch },
     }))
+  }, [])
+
+  const updateMonthlyBudget = useCallback((value: number) => {
+    if (!Number.isFinite(value) || value < 0) {
+      return
+    }
+    setState((current) => ({ ...current, monthlyBudget: value }))
+  }, [])
+
+  const updateBudgetGroups = useCallback((groups: BudgetGroup[]) => {
+    setState((current) => ({ ...current, budgetGroups: groups }))
   }, [])
 
   const addCategory = useCallback((name: string) => {
@@ -1280,6 +1375,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         recurringPayments: current.recurringPayments.map((payment) =>
           payment.category === oldName ? { ...payment, category: clean } : payment
         ),
+        budgetGroups: current.budgetGroups.map((group) => ({
+          ...group,
+          categories: group.categories.map((category) =>
+            category === oldName ? clean : category
+          ),
+        })),
       }
     })
   }, [])
@@ -1301,6 +1402,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       return {
         ...current,
         categories: current.categories.filter((category) => category !== name),
+        budgetGroups: current.budgetGroups.map((group) => ({
+          ...group,
+          categories: group.categories.filter((category) => category !== name),
+        })),
       }
     })
   }, [])
@@ -1391,6 +1496,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       addCategory,
       renameCategory,
       deleteCategory,
+      updateMonthlyBudget,
+      updateBudgetGroups,
       resetData,
       resetAllData,
       importData,
@@ -1417,6 +1524,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       addCategory,
       renameCategory,
       deleteCategory,
+      updateMonthlyBudget,
+      updateBudgetGroups,
       resetData,
       resetAllData,
       importData,

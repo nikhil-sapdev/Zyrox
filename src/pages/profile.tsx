@@ -3,7 +3,7 @@ import { CloudIcon, LogInIcon, LogOutIcon, PencilIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ProfileDialog } from "@/components/profile-dialog"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -76,6 +76,9 @@ export function Profile({ onSignIn }: { onSignIn: () => void }) {
           <CardContent className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-end gap-4">
               <Avatar className="-mt-16 size-20 ring-4 ring-card">
+                {profile.photo ? (
+                  <AvatarImage src={profile.photo} alt={profile.name} />
+                ) : null}
                 <AvatarFallback className="bg-primary font-heading text-3xl font-semibold text-primary-foreground">
                   {getInitials(profile.name)}
                 </AvatarFallback>
