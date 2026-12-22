@@ -6,6 +6,7 @@ import { VitePWA } from "vite-plugin-pwa"
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: "/Zyrox/",
   plugins: [
     react(),
     tailwindcss(),
@@ -27,24 +28,24 @@ export default defineConfig({
         background_color: "#ffffff",
         display: "standalone",
         orientation: "portrait-primary",
-        start_url: "/",
-        scope: "/",
+        start_url: "./",
+        scope: "./",
         categories: ["finance", "productivity"],
         icons: [
           {
-            src: "/icons/icon-192.png",
+            src: "icons/icon-192.png",
             sizes: "192x192",
             type: "image/png",
             purpose: "any",
           },
           {
-            src: "/icons/icon-512.png",
+            src: "icons/icon-512.png",
             sizes: "512x512",
             type: "image/png",
             purpose: "any",
           },
           {
-            src: "/icons/icon-maskable-512.png",
+            src: "icons/icon-maskable-512.png",
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable",
@@ -55,10 +56,10 @@ export default defineConfig({
             name: "Add transaction",
             short_name: "Add",
             description: "Record a new transaction",
-            url: "/?action=add-transaction",
+            url: "./?action=add-transaction",
             icons: [
               {
-                src: "/icons/icon-192.png",
+                src: "icons/icon-192.png",
                 sizes: "192x192",
                 type: "image/png",
               },
