@@ -19,8 +19,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  CATEGORIES,
-  CATEGORY_ITEMS,
   FREQUENCY_ITEMS,
   FREQUENCY_LABELS,
   RECURRING_KINDS,
@@ -42,10 +40,13 @@ interface FormErrors {
 }
 
 export function RecurringPaymentForm() {
-  const { accounts, addRecurringPayment, preferences } = useFinance()
+  const { accounts, categories, addRecurringPayment, preferences } =
+    useFinance()
   const [name, setName] = useState("")
   const [amount, setAmount] = useState("")
-  const [category, setCategory] = useState<Category>("Home")
+  const [category, setCategory] = useState<Category>(
+    categories.includes("Home") ? "Home" : (categories[0] ?? "Home")
+  )
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "")
   const [kind, setKind] = useState<RecurringKind>("regular")
   const [targetAccountId, setTargetAccountId] = useState("")
@@ -58,6 +59,11 @@ export function RecurringPaymentForm() {
   const accountItems = accounts.map((account) => ({
     value: account.id,
     label: `${account.name} · ${account.last4}`,
+  }))
+
+  const categoryItems = categories.map((value) => ({
+    value,
+    label: value,
   }))
 
   const handleKindChange = (next: RecurringKind) => {
@@ -305,14 +311,11 @@ export function RecurringPaymentForm() {
           <Field>
             <FieldLabel htmlFor="rec-category">Category</FieldLabel>
             <Select
-              items={CATEGORY_ITEMS}
+              items={categoryItems}
               value={category}
               onValueChange={(value) => {
-                if (
-                  typeof value === "string" &&
-                  (CATEGORIES as readonly string[]).includes(value)
-                ) {
-                  setCategory(value as Category)
+                if (typeof value === "string" && categories.includes(value)) {
+                  setCategory(value)
                 }
               }}
             >
@@ -321,7 +324,7 @@ export function RecurringPaymentForm() {
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  {CATEGORY_ITEMS.map((item) => (
+                  {categoryItems.map((item) => (
                     <SelectItem key={item.value} value={item.value}>
                       {item.label}
                     </SelectItem>

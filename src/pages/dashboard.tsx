@@ -83,7 +83,7 @@ export function Dashboard({
   onNavigate,
   onAddTransaction,
 }: {
-  onNavigate: (target: "accounts" | "recurring") => void
+  onNavigate: (target: "accounts" | "reports" | "recurring") => void
   onAddTransaction: () => void
 }) {
   const {
@@ -151,15 +151,23 @@ export function Dashboard({
 
   const budgetPercent = Math.round((monthSpending / MONTHLY_BUDGET) * 100)
   const budgetRemaining = MONTHLY_BUDGET - monthSpending
-  const budgetGroups = BUDGET_GROUPS.map((group) => ({
-    ...group,
-    spent: monthTransactions
-      .filter(
-        (item) =>
-          item.type === "expense" && group.categories.includes(item.category)
-      )
-      .reduce((sum, item) => sum + item.amount, 0),
-  }))
+  const groupedCategories = new Set(
+    BUDGET_GROUPS.flatMap((group) => group.categories)
+  )
+  const budgetGroups = BUDGET_GROUPS.map((group, index) => {
+    const isLastGroup = index === BUDGET_GROUPS.length - 1
+    return {
+      ...group,
+      spent: monthTransactions
+        .filter(
+          (item) =>
+            item.type === "expense" &&
+            (group.categories.includes(item.category) ||
+              (isLastGroup && !groupedCategories.has(item.category)))
+        )
+        .reduce((sum, item) => sum + item.amount, 0),
+    }
+  })
 
   const recentTransactions = [...transactions]
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -639,7 +647,7 @@ export function Dashboard({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => onNavigate("accounts")}
+                onClick={() => onNavigate("reports")}
                 className="rounded-full"
               >
                 View all

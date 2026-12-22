@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import {
+  ChartColumnIcon,
   DownloadIcon,
   LayoutDashboardIcon,
   MenuIcon,
@@ -9,6 +10,7 @@ import {
   Repeat2Icon,
   SettingsIcon,
   SunIcon,
+  TagsIcon,
   WalletCardsIcon,
   XIcon,
 } from "lucide-react"
@@ -22,11 +24,19 @@ import { useMediaQuery, usePwaInstall } from "@/hooks/use-pwa"
 import { FinanceProvider } from "@/lib/finance"
 import { cn } from "@/lib/utils"
 import { Accounts } from "@/pages/accounts"
+import { Categories } from "@/pages/categories"
 import { Dashboard } from "@/pages/dashboard"
 import { RecordExpenses, type RecordTab } from "@/pages/record-expenses"
+import { Reports } from "@/pages/reports"
 import { Settings } from "@/pages/settings"
 
-type Page = "dashboard" | "accounts" | "record" | "settings"
+type Page =
+  | "dashboard"
+  | "accounts"
+  | "reports"
+  | "record"
+  | "customize"
+  | "settings"
 
 interface NavItem {
   key: string
@@ -166,6 +176,13 @@ function AppContent() {
           active: page === "accounts",
           onSelect: () => goTo("accounts"),
         },
+        {
+          key: "reports",
+          label: "Reports",
+          icon: ChartColumnIcon,
+          active: page === "reports",
+          onSelect: () => goTo("reports"),
+        },
       ],
     },
     {
@@ -187,12 +204,26 @@ function AppContent() {
         },
       ],
     },
+    {
+      title: "Customize",
+      items: [
+        {
+          key: "categories",
+          label: "Categories",
+          icon: TagsIcon,
+          active: page === "customize",
+          onSelect: () => goTo("customize"),
+        },
+      ],
+    },
   ]
 
   const pageTitle: Record<Page, string> = {
     dashboard: "Overview",
     accounts: "Overview",
+    reports: "Overview",
     record: "Record Expenses",
+    customize: "Customize",
     settings: "Settings",
   }
 
@@ -353,6 +384,8 @@ function AppContent() {
               onNavigate={(target) => {
                 if (target === "accounts") {
                   goTo("accounts")
+                } else if (target === "reports") {
+                  goTo("reports")
                 } else {
                   openRecord("recurring")
                 }
@@ -360,12 +393,14 @@ function AppContent() {
               onAddTransaction={() => openRecord("regular")}
             />
           )}
-          {page === "accounts" && (
-            <Accounts onAddTransaction={() => openRecord("regular")} />
+          {page === "accounts" && <Accounts />}
+          {page === "reports" && (
+            <Reports onAddTransaction={() => openRecord("regular")} />
           )}
           {page === "record" && (
             <RecordExpenses tab={recordTab} onTabChange={handleTabChange} />
           )}
+          {page === "customize" && <Categories />}
           {page === "settings" && <Settings />}
         </main>
       </div>

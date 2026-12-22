@@ -10,6 +10,7 @@ import {
   LaptopIcon,
   PiggyBankIcon,
   ShoppingBagIcon,
+  TagsIcon,
   TrainFrontIcon,
   TrendingUpIcon,
   UtensilsIcon,
@@ -23,7 +24,7 @@ import type {
   TransactionType,
 } from "@/lib/finance"
 
-const CATEGORY_ICONS: Record<Category, LucideIcon> = {
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
   Food: UtensilsIcon,
   Home: HouseIcon,
   Transport: TrainFrontIcon,
@@ -54,7 +55,7 @@ export function CategoryIcon({
   type: TransactionType
   className?: string
 }) {
-  const Icon = CATEGORY_ICONS[category] ?? CircleEllipsisIcon
+  const Icon = CATEGORY_ICONS[category] ?? TagsIcon
 
   return (
     <div

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState, type ChangeEvent } from "react"
 import {
   CircleCheckIcon,
   DownloadIcon,
@@ -8,6 +8,8 @@ import {
   RefreshCwIcon,
   ShieldCheckIcon,
   SunIcon,
+  Trash2Icon,
+  UploadIcon,
   WifiIcon,
   WifiOffIcon,
 } from "lucide-react"
@@ -73,6 +75,7 @@ import {
   CURRENCY_CODES,
   CURRENCY_ITEMS,
   getInitials,
+  toDateKey,
   useFinance,
   type CurrencyCode,
 } from "@/lib/finance"
@@ -93,14 +96,27 @@ const INSTALL_STEPS = [
 ]
 
 export function Settings() {
-  const { profile, preferences, updatePreferences, resetData } = useFinance()
+  const {
+    profile,
+    preferences,
+    accounts,
+    transactions,
+    recurringPayments,
+    categories,
+    updatePreferences,
+    resetData,
+    resetAllData,
+    importData,
+  } = useFinance()
   const { theme, setTheme } = useTheme()
   const { canInstall, isInstalled, promptInstall } = usePwaInstall()
   const isOnline = useOnlineStatus()
+  const importInputRef = useRef<HTMLInputElement>(null)
 
   const [profileOpen, setProfileOpen] = useState(false)
   const [installHelpOpen, setInstallHelpOpen] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
+  const [resetAllOpen, setResetAllOpen] = useState(false)
 
   const handleThemeChange = (value: string[]) => {
     const next = value[0]
@@ -125,6 +141,66 @@ export function Settings() {
     setTheme("light")
     toast.success("Demo data restored")
     setResetOpen(false)
+  }
+
+  const handleResetAll = () => {
+    resetAllData()
+    toast.success("All data cleared", {
+      description: "You can start fresh now.",
+    })
+    setResetAllOpen(false)
+  }
+
+  const handleExport = () => {
+    const payload = JSON.stringify(
+      {
+        accounts,
+        transactions,
+        recurringPayments,
+        categories,
+        profile,
+        preferences,
+      },
+      null,
+      2
+    )
+    const blob = new Blob([payload], { type: "application/json" })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = `zyrox-backup-${toDateKey(new Date())}.json`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+    toast.success("Data exported", {
+      description: "Your backup file was downloaded.",
+    })
+  }
+
+  const handleImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    if (!file) {
+      return
+    }
+
+    try {
+      const parsed: unknown = JSON.parse(await file.text())
+      if (importData(parsed)) {
+        toast.success("Data imported", {
+          description: `${file.name} replaced your current data.`,
+        })
+      } else {
+        toast.error("Import failed", {
+          description: "This file is not a valid Zyrox backup.",
+        })
+      }
+    } catch {
+      toast.error("Import failed", {
+        description: "This file is not a valid Zyrox backup.",
+      })
+    }
   }
 
   return (
@@ -397,20 +473,61 @@ export function Settings() {
               <CardTitle>Your data</CardTitle>
               <CardDescription>Private by design.</CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-col gap-3">
+            <CardContent className="flex flex-col gap-4">
               <p className="text-sm leading-relaxed text-muted-foreground">
                 Your accounts and activity stay in this browser. Nothing is sent
                 to a server.
               </p>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => setResetOpen(true)}
-                className="w-fit rounded-lg"
-              >
-                <RefreshCwIcon data-icon="inline-start" />
-                Reset demo data
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExport}
+                  className="rounded-lg"
+                >
+                  <DownloadIcon data-icon="inline-start" />
+                  Export
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => importInputRef.current?.click()}
+                  className="rounded-lg"
+                >
+                  <UploadIcon data-icon="inline-start" />
+                  Import
+                </Button>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={(event) => void handleImportFile(event)}
+                  className="sr-only"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                />
+              </div>
+              <Separator />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setResetOpen(true)}
+                  className="rounded-lg"
+                >
+                  <RefreshCwIcon data-icon="inline-start" />
+                  Reset demo data
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setResetAllOpen(true)}
+                  className="rounded-lg"
+                >
+                  <Trash2Icon data-icon="inline-start" />
+                  Reset all data
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -450,6 +567,28 @@ export function Settings() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={resetAllOpen} onOpenChange={setResetAllOpen}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive">
+              <Trash2Icon />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Reset all data?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes all accounts, activity, recurring payments, and your
+              profile from this browser. Custom categories go back to the
+              default list. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={handleResetAll}>
+              Reset all data
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
         <AlertDialogContent size="sm">

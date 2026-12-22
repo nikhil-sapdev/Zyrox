@@ -27,11 +27,10 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  CATEGORIES,
-  CATEGORY_ITEMS,
   formatAmount,
   useFinance,
   type Category,
+  type Transaction,
   type TransactionType,
 } from "@/lib/finance"
 
@@ -49,21 +48,38 @@ interface FormErrors {
 export function TransactionForm({
   onDone,
   embedded = false,
+  transaction = null,
 }: {
   onDone: () => void
   embedded?: boolean
+  transaction?: Transaction | null
 }) {
-  const { accounts, addTransaction, preferences } = useFinance()
-  const [name, setName] = useState("")
-  const [amount, setAmount] = useState("")
-  const [type, setType] = useState<TransactionType>("expense")
-  const [category, setCategory] = useState<Category>("Food")
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "")
+  const { accounts, categories, addTransaction, updateTransaction, preferences } =
+    useFinance()
+  const isEditing = transaction !== null
+  const [name, setName] = useState(transaction?.name ?? "")
+  const [amount, setAmount] = useState(
+    transaction ? String(transaction.amount) : ""
+  )
+  const [type, setType] = useState<TransactionType>(
+    transaction?.type ?? "expense"
+  )
+  const [category, setCategory] = useState<Category>(
+    transaction?.category ?? categories[0] ?? "Food"
+  )
+  const [accountId, setAccountId] = useState(
+    transaction?.accountId ?? accounts[0]?.id ?? ""
+  )
   const [errors, setErrors] = useState<FormErrors>({})
 
   const accountItems = accounts.map((account) => ({
     value: account.id,
     label: `${account.name} · ${account.last4}`,
+  }))
+
+  const categoryItems = categories.map((value) => ({
+    value,
+    label: value,
   }))
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -89,21 +105,31 @@ export function TransactionForm({
     }
 
     const cleanAmount = Math.round(parsedAmount * 100) / 100
-
-    addTransaction({
+    const input = {
       name: trimmedName,
       amount: cleanAmount,
       type,
       category,
       accountId,
-    })
+    }
 
-    toast.success("Transaction added", {
-      description: `${type === "income" ? "+" : "−"}${formatAmount(
-        cleanAmount,
-        preferences.currency
-      )} · ${trimmedName}`,
-    })
+    if (transaction) {
+      updateTransaction(transaction.id, input)
+      toast.success("Transaction updated", {
+        description: `${trimmedName} · ${formatAmount(
+          cleanAmount,
+          preferences.currency
+        )}`,
+      })
+    } else {
+      addTransaction(input)
+      toast.success("Transaction added", {
+        description: `${type === "income" ? "+" : "−"}${formatAmount(
+          cleanAmount,
+          preferences.currency
+        )} · ${trimmedName}`,
+      })
+    }
 
     if (embedded) {
       setName("")
@@ -129,10 +155,13 @@ export function TransactionForm({
         </div>
       ) : (
         <DialogHeader>
-          <DialogTitle>Add transaction</DialogTitle>
+          <DialogTitle>
+            {isEditing ? "Edit transaction" : "Add transaction"}
+          </DialogTitle>
           <DialogDescription>
-            Record a purchase or some money coming in. Your balances update
-            right away.
+            {isEditing
+              ? "Change the details. Your balances update right away."
+              : "Record a purchase or some money coming in. Your balances update right away."}
           </DialogDescription>
         </DialogHeader>
       )}
@@ -227,14 +256,11 @@ export function TransactionForm({
         <Field>
           <FieldLabel htmlFor="txn-category">Category</FieldLabel>
           <Select
-            items={CATEGORY_ITEMS}
+            items={categoryItems}
             value={category}
             onValueChange={(value) => {
-              if (
-                typeof value === "string" &&
-                (CATEGORIES as readonly string[]).includes(value)
-              ) {
-                setCategory(value as Category)
+              if (typeof value === "string" && categories.includes(value)) {
+                setCategory(value)
               }
             }}
           >
@@ -243,7 +269,7 @@ export function TransactionForm({
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                {CATEGORY_ITEMS.map((item) => (
+                {categoryItems.map((item) => (
                   <SelectItem key={item.value} value={item.value}>
                     {item.label}
                   </SelectItem>
@@ -265,7 +291,9 @@ export function TransactionForm({
           >
             Cancel
           </DialogClose>
-          <Button type="submit">Add transaction</Button>
+          <Button type="submit">
+            {isEditing ? "Save changes" : "Add transaction"}
+          </Button>
         </DialogFooter>
       )}
     </form>
@@ -275,14 +303,20 @@ export function TransactionForm({
 export function TransactionDialog({
   open,
   onOpenChange,
+  transaction = null,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  transaction?: Transaction | null
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md">
-        <TransactionForm onDone={() => onOpenChange(false)} />
+        <TransactionForm
+          key={transaction?.id ?? "new"}
+          transaction={transaction}
+          onDone={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   )
